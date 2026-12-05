@@ -1,0 +1,47 @@
+# CLAUDE.md — Apex Formula 3D (game-kereta-3d)
+
+## Ringkasan sistem
+Game lumba kereta **formula (open-wheel) 3D** dalam pelayar, dibina sebagai **PWA** (boleh "Add to Home Screen", main offline lepas dipasang, tanpa APK).
+Teknologi: HTML + CSS + JavaScript ES module + **Three.js r160** + addon post-processing (bloom), semua dalam `vendor/` (disalin dari projek Pulau Kristal). Tiada CDN, tiada build step, tiada npm. `three` dipetakan melalui `<script type="importmap">`.
+
+Gameplay: perlumbaan dalam litar sahaja (bukan open world). 8 kereta (pemain + 7 AI). 5 lampu merah → lampu padam → lumba. Menang = syiling + XP + crate → buka crate untuk alat ganti → naik taraf kereta → beli kereta baharu → Juara Dunia dalam mod Kerjaya (musim 5 pusingan).
+Semua nama pasukan/pemandu/penaja/litar **rekaan** — tiada jenama F1 sebenar (elak isu tanda dagangan).
+
+## Struktur fail
+```
+index.html            Semua skrin: menu, garaj, naik taraf, kedai, crates (+animasi buka), pilih lumba, misi, tetapan, HUD, kawalan sentuh, jeda, keputusan, tutorial
+style.css             UI (gaya lumba merah/hitam, responsif landskap/potret, safe-area iPhone)
+manifest.webmanifest  PWA (orientation any)
+sw.js                 Service worker network-first, cache 'apex-formula-v1' — KEMAS KINI senarai FILES bila tambah fail
+js/data.js            CARS (6), LIVERIES (8), TRACKS (5, pusingan 3/4/5/5/5), DIFFS, DRIVERS (7 AI), POINTS, UPGRADES (5 kategori ×10 tahap), CRATES (3), RARITY, QUEST_POOL, ACHIEVEMENTS
+js/save.js            localStorage 'apexFormula.v1' (progres) & 'apexFormula.set' (tetapan); carStats/rating/physFromStats; misi harian ikut tarikh
+js/track.js           Track: spline CatmullRom tertutup → sampel 2.5 m (px,py,pz,tx,tz,hd,k,slope), grid hash carian, project()/pointAt(); geometri jalan, kerb, run-off, gravel, tembok/pagar/neon, tayar, garisan mula + gantri 5 lampu, rupa bumi (blend ke ketinggian litar), prop ikut tema, grandstand + penonton, bangunan pit, papan iklan, papan jarak brek, kamera TV; makeSky() shader langit/bintang
+js/car.js             CarModel (model prosedural: hidung, kokpit, halo, pod sisi, sayap depan/belakang DRS, roda berpusing/stereng, suspensi, nombor & nama pasukan, nyalaan ERS, lampu belakang); PlayerCar (fizik arked: grip+aero v², understeer, drift brek tangan, ERS, run-off, tembok, kerb, cerun, bantuan brek); AICar (kinematik atas spline + profil laju kelengkungan + garisan lumba + memotong)
+js/fx.js              Particles (asap/percikan, ShaderMaterial points), Skids (kesan tayar instanced)
+js/garage.js          Bilik pameran 3D untuk latar menu (lantai berkilat, meja putar, spotlight, neon, logo)
+js/audio.js           Bunyi disintesis WebAudio: enjin ikut RPM/gear, decit tayar, angin, SFX UI
+js/main.js            Renderer + composer (bloom + radial motion blur + OutputPass), skrin UI, input (papan kekunci/tetikus/sentuh/joystick), aliran lumba (intro → lampu → race → finish → done), perlanggaran, pusingan, kedudukan, kamera ×4, HUD, peta mini, ganjaran, kerjaya, auto-grafik
+vendor/               three.module.min.js r160 + addons/postprocessing & shaders
+icons/                Ikon PWA 192/512/maskable
+```
+
+## Keputusan penting
+- Perlu http/https (bukan `file://`). Service worker tidak didaftar dalam pratonton Claude (hostname mengandungi "claude").
+- Grafik TINGGI = bayang + bloom + motion blur jejari + kereta MeshPhysical (clearcoat); RENDAH = tiada semua itu, pixel ratio ≤1 (0.8 di phone), prop dikurangkan. AUTO: turun ke RENDAH jika FPS < 30 selama 4 saat (`window.__noAuto` untuk ujian). AI di phone guna model kualiti rendah.
+- Fizik pemain: `physFromStats` (vmax 70+0.26·speed m/s, grip, aero, brek, ERS). Kanan = heading berkurang (forward = (sin h, cos h), kanan = (-cos h, sin h)).
+- Pusingan dikira dari `dist` berterusan (mundur mengurangkan jarak → tiada tipu). Grid bermula di belakang garisan.
+- AI: tahap stat = 40 + 8.5×indeksLitar + 6×(musim-1) (+ citarasa pasukan); kesukaran = pengganda laju (0.84/0.93/1.0); rubber-band ringan ±3%. Pemain bermula P5/P6/P8 ikut kesukaran.
+- Ganjaran: P1 3000…P8 500 × litar.reward × kesukaran.mult; +400 pusingan terpantas, +300 pemanduan bersih; crate P1 Emas, P2-3 Perak, P4-6 Gangsa. Naik tahap: +500×tahap syiling + Crate Gangsa.
+- Naik taraf: kos `upCost(l)` = syiling + (l+1) alat ganti kategori itu (alat ganti dari crates).
+- Kerjaya: 5 pusingan ikut urutan, mata 25-18-15-12-10-8-6-4. Habis musim → juara dapat 10,000 + 2 Crate Emas, semua litar dibuka, musim baharu (AI lebih kuat).
+- `window.__game` untuk ujian Playwright (startRace, go, openCrate, sim(saat), endRace, cycleCam, touchSt, keys, S, R). `window.__autoDrive = laju` = autopilot.
+
+## Sejarah
+- **v1 (2026-12-05):** keseluruhan game dibina. Ujian Chrome headless (SwiftShader) PC 1280×720, phone landskap 844×390 & potret 390×844: tiada ralat konsol; perlumbaan penuh T1 & T5 dengan autopilot; musim kerjaya 5 pusingan → musim 2; beli kereta/liveri, naik taraf, buka crate, tuntut misi; simpanan kekal selepas reload.
+  Pembetulan semasa ujian: papan iklan & papan jarak terbalik (cermin) → putaran dibetulkan; grandstand menghadap salah arah; garaj terlalu terang (lampu & env dikurangkan, bloom menu 0.28); kamera kokpit terhalang (helmet/halo/airbox disembunyikan, mata dinaikkan); butang ⚡ERS tersasar ke kiri kerana bertembung kelas CSS `.ers` speedometer → dinamakan `.ersbar`; mesej "pusing telefon" menutup butang jeda → dialih ke tengah & auto-hilang; AI kereta sama warna dengan pemain → KEL guna Harimau; AI terlalu laju di litar 1 → tahap diturunkan.
+
+## Isu tertunggak / idea
+- Ujian prestasi hanya pada SwiftShader (perisian) — perlu cuba pada phone sebenar; auto-grafik akan turunkan jika berat.
+- Tiada muzik latar (hanya enjin & SFX). Tiada replay/ghost untuk Ujian Masa. Tiada pit stop / tayar haus / cuaca hujan.
+- AI tidak boleh terbabas/rosak (kinematik atas spline).
+- Idea masa depan (dari pengguna): watak keluar dari kereta, mod open world.

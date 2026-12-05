@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Apex Formula 3D</title>
+<meta name="description" content="Game lumba kereta formula 3D dalam pelayar. Menang perlumbaan, buka crates, naik taraf kereta, jadi juara dunia.">
+<meta name="theme-color" content="#07080c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Apex Formula">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="speedfx"></div>
+
+<!-- ===== BAR ATAS (menu) ===== -->
+<div id="topbar" class="hidden">
+  <button class="back" id="backBtn" aria-label="Kembali">‹</button>
+  <div class="tb-title" id="tbTitle">GARAJ</div>
+  <div class="tb-stats">
+    <div class="pill lvl"><b id="tbLvl">1</b><div class="xpbar"><i id="tbXp"></i></div></div>
+    <div class="pill"><span class="coin"></span><b id="tbCoins">0</b></div>
+    <div class="pill crate-pill" id="tbCrates"><span class="cr-ic"></span><b id="tbCrateN">0</b></div>
+  </div>
+</div>
+
+<!-- ===== MENU UTAMA ===== -->
+<section id="menu" class="screen hidden">
+  <div class="brand"><span class="b1">APEX</span><span class="b2">FORMULA</span><small>3D GRAND PRIX</small></div>
+  <div class="menu-grid">
+    <button class="mbtn hero" data-go="race-career"><span>🏆</span><b>KERJAYA</b><small id="careerSub">Musim 1 · Pusingan 1/5</small></button>
+    <button class="mbtn" data-go="race-quick"><span>🏁</span><b>LUMBA PANTAS</b></button>
+    <button class="mbtn" data-go="race-tt"><span>⏱️</span><b>UJIAN MASA</b></button>
+    <button class="mbtn" data-go="garage"><span>🏎️</span><b>GARAJ</b></button>
+    <button class="mbtn" data-go="upgrade"><span>🔧</span><b>NAIK TARAF</b></button>
+    <button class="mbtn" data-go="crates"><span>📦</span><b>CRATES</b><i class="badge" id="crBadge"></i></button>
+    <button class="mbtn" data-go="shop"><span>🛒</span><b>KEDAI</b></button>
+    <button class="mbtn" data-go="missions"><span>🎯</span><b>MISI</b><i class="badge" id="msBadge"></i></button>
+    <button class="mbtn" data-go="settings"><span>⚙️</span><b>TETAPAN</b></button>
+  </div>
+  <button class="link" id="tutBtn">❓ Cara bermain</button>
+  <div class="install hidden" id="installBox">📲 <button id="installBtn">Pasang ke skrin utama</button></div>
+</section>
+
+<!-- ===== GARAJ ===== -->
+<section id="garage" class="screen panel-right hidden">
+  <div class="panel">
+    <div class="carnav"><button class="nav" id="carPrev">‹</button><div><div class="team" id="gTeam"></div><h2 id="gName"></h2></div><button class="nav" id="carNext">›</button></div>
+    <div class="rating">PR <b id="gRating">0</b></div>
+    <div id="gStats" class="stats"></div>
+    <p class="desc" id="gDesc"></p>
+    <h4>LIVERI</h4>
+    <div id="gLiv" class="livs"></div>
+    <button class="cta" id="gAction">PILIH</button>
+  </div>
+</section>
+
+<!-- ===== NAIK TARAF ===== -->
+<section id="upgrade" class="screen panel-right hidden">
+  <div class="panel">
+    <div class="team" id="uTeam"></div><h2 id="uName"></h2>
+    <div class="rating">PR <b id="uRating">0</b></div>
+    <div id="uList" class="uplist"></div>
+    <p class="hint">Alat ganti diperoleh daripada <b>crates</b>. Menang perlumbaan untuk dapatkan crate!</p>
+  </div>
+</section>
+
+<!-- ===== KEDAI ===== -->
+<section id="shop" class="screen scroll hidden">
+  <h3 class="sect">CRATES</h3>
+  <div id="shopCrates" class="cards"></div>
+  <h3 class="sect">KERETA</h3>
+  <div id="shopCars" class="cards"></div>
+</section>
+
+<!-- ===== CRATES ===== -->
+<section id="crates" class="screen scroll hidden">
+  <h3 class="sect">CRATES ANDA</h3>
+  <div id="myCrates" class="cards"></div>
+  <h3 class="sect">ALAT GANTI</h3>
+  <div id="myParts" class="parts"></div>
+  <p class="hint center">Kedudukan perlumbaan: P1 = Crate Emas · P2-P3 = Perak · P4-P6 = Gangsa</p>
+</section>
+<div id="crateOpen" class="overlay hidden">
+  <div class="co-stage"><div class="crate3d" id="crateBox"><div class="lid"></div><div class="box"></div><div class="glow"></div></div></div>
+  <div class="co-items" id="coItems"></div>
+  <div class="co-hint" id="coHint">Ketik untuk buka!</div>
+  <button class="cta hidden" id="coDone">AMBIL</button>
+</div>
+
+<!-- ===== PILIH LUMBA ===== -->
+<section id="raceSel" class="screen scroll hidden">
+  <div class="tabs" id="modeTabs"><button data-m="career">KERJAYA</button><button data-m="quick">LUMBA PANTAS</button><button data-m="tt">UJIAN MASA</button></div>
+  <div id="careerBox" class="career"></div>
+  <div id="trackCards" class="tracks"></div>
+  <div class="diffrow" id="diffRow"><span>KESUKARAN</span><div class="seg" id="diffSeg"></div></div>
+  <button class="cta big" id="startRace">MULA LUMBA ▶</button>
+</section>
+
+<!-- ===== MISI ===== -->
+<section id="missions" class="screen scroll hidden">
+  <h3 class="sect">MISI HARIAN <small id="dailyReset"></small></h3>
+  <div id="dailyList" class="qlist"></div>
+  <h3 class="sect">PENCAPAIAN</h3>
+  <div id="achList" class="qlist"></div>
+  <h3 class="sect">STATISTIK</h3>
+  <div id="statList" class="statgrid"></div>
+</section>
+
+<!-- ===== TETAPAN ===== -->
+<section id="settings" class="screen scroll hidden">
+  <div class="setlist">
+    <label>Nama pemandu<input id="sName" maxlength="12"></label>
+    <label>Grafik<div class="seg" id="sQual"><button data-v="auto">AUTO</button><button data-v="high">TINGGI</button><button data-v="low">RENDAH</button></div></label>
+    <label>Bunyi<div class="seg" id="sSound"><button data-v="1">ON</button><button data-v="0">OFF</button></div></label>
+    <label>Stereng (telefon)<div class="seg" id="sSteer"><button data-v="buttons">BUTANG ◀ ▶</button><button data-v="joystick">JOYSTICK</button></div></label>
+    <label>Gas automatik<div class="seg" id="sAuto"><button data-v="1">ON</button><button data-v="0">OFF</button></div></label>
+    <label>Bantuan brek & stereng<div class="seg" id="sAssist"><button data-v="1">ON</button><button data-v="0">OFF</button></div></label>
+    <label>Kamera mula<div class="seg" id="sCam"><button data-v="0">BELAKANG</button><button data-v="1">KOKPIT</button><button data-v="2">T-CAM</button><button data-v="3">TV</button></div></label>
+    <label>Gegaran kamera<div class="seg" id="sShake"><button data-v="1">ON</button><button data-v="0">OFF</button></div></label>
+    <label>Kepekaan stereng <input type="range" id="sSens" min="0.6" max="1.5" step="0.05"></label>
+    <div class="fps" id="sInfo"></div>
+    <button class="danger" id="resetBtn">Padam semua progres</button>
+  </div>
+</section>
+
+<!-- ===== HUD LUMBA ===== -->
+<div id="hud" class="hidden">
+  <div class="h-tl">
+    <div class="posbox"><b id="hPos">P1</b><small id="hPosOf">/8</small></div>
+    <div class="lapbox"><small>PUSINGAN</small><b id="hLap">1/3</b></div>
+  </div>
+  <div class="h-tc">
+    <div class="timer" id="hTime">0:00.000</div>
+    <div class="best" id="hBest">TERBAIK --:--.---</div>
+  </div>
+  <ol id="tower" class="tower"></ol>
+  <div class="h-tr">
+    <canvas id="minimap" width="220" height="220"></canvas>
+    <div class="hbtns"><button class="round" id="camBtn" aria-label="Kamera">🎥</button><button class="round" id="pauseBtn" aria-label="Jeda">❚❚</button></div>
+  </div>
+  <div class="speedo" id="speedo">
+    <svg viewBox="0 0 200 120"><path class="arc-bg" d="M20 105 A82 82 0 0 1 180 105"/><path id="rpmArc" class="arc" d="M20 105 A82 82 0 0 1 180 105"/></svg>
+    <div class="spd"><b id="hSpd">0</b><small>KM/J</small></div>
+    <div class="gear" id="hGear">N</div>
+    <div class="ersbar"><i id="hErs"></i><span>ERS</span></div>
+  </div>
+  <div id="msg" class="msg"></div>
+  <div id="lights" class="lights hidden"><i></i><i></i><i></i><i></i><i></i></div>
+  <div id="wrongWay" class="warn hidden">⚠ ARAH SALAH</div>
+  <div id="toast2" class="toast2"></div>
+  <!-- kawalan sentuh -->
+  <div id="touch" class="hidden">
+    <div class="t-left" id="tLeft">
+      <button class="tb steer" id="tL">◀</button><button class="tb steer" id="tR">▶</button>
+      <div class="joy hidden" id="joy"><div class="knob" id="knob"></div></div>
+    </div>
+    <div class="t-right">
+      <button class="tb small" id="tDrift">DRIFT</button>
+      <button class="tb small ers" id="tErs">⚡ERS</button>
+      <button class="tb brake" id="tBrake">BREK</button>
+      <button class="tb gas" id="tGas">GAS</button>
+    </div>
+    <button class="tb mini" id="tReset">↺</button>
+  </div>
+</div>
+
+<!-- ===== JEDA ===== -->
+<div id="pause" class="overlay hidden">
+  <div class="card">
+    <h2>JEDA</h2>
+    <button class="cta" id="resumeBtn">SAMBUNG</button>
+    <button class="sec" id="restartBtn">MULA SEMULA</button>
+    <button class="sec" id="pCamBtn">TUKAR KAMERA</button>
+    <button class="sec" id="pSoundBtn">BUNYI: ON</button>
+    <button class="sec" id="pQualBtn">GRAFIK: AUTO</button>
+    <button class="sec" id="pHelpBtn">KAWALAN</button>
+    <button class="danger" id="quitBtn">KELUAR KE MENU</button>
+  </div>
+</div>
+
+<!-- ===== KEPUTUSAN ===== -->
+<div id="results" class="overlay hidden">
+  <div class="card wide">
+    <div class="res-head"><div class="res-pos" id="rPos">P1</div><div><h2 id="rTitle">MENANG!</h2><div id="rSub"></div></div></div>
+    <table class="res-table"><thead><tr><th>#</th><th>PEMANDU</th><th>PASUKAN</th><th>MASA</th><th>MATA</th></tr></thead><tbody id="rTable"></tbody></table>
+    <div class="rewards" id="rRewards"></div>
+    <div class="res-btns"><button class="sec" id="rRetry">ULANG</button><button class="sec" id="rMenu">MENU</button><button class="cta" id="rNext">TERUSKAN ▶</button></div>
+  </div>
+</div>
+
+<!-- ===== TUTORIAL ===== -->
+<div id="tutorial" class="overlay hidden">
+  <div class="card tut">
+    <h2>CARA BERMAIN</h2>
+    <div class="tut-grid" id="tutBody"></div>
+    <button class="cta" id="tutOk">FAHAM, JOM LUMBA!</button>
+  </div>
+</div>
+
+<!-- ===== MODAL & TOAST ===== -->
+<div id="modal" class="overlay hidden"><div class="card"><h2 id="mTitle"></h2><p id="mText"></p><div class="res-btns"><button class="sec" id="mNo">BATAL</button><button class="cta" id="mYes">YA</button></div></div></div>
+<div id="toast"></div>
+
+<div id="loading">
+  <div class="brand"><span class="b1">APEX</span><span class="b2">FORMULA</span><small>3D GRAND PRIX</small></div>
+  <div class="ld-bar"><i id="ldFill"></i></div>
+  <div class="ld-text" id="ldText">Memuatkan…</div>
+  <div class="ld-tip" id="ldTip"></div>
+</div>
+<div id="rotate" class="hidden">↻ Pusing telefon ke landskap untuk pengalaman terbaik <button id="rotOk">OK</button></div>
+
+<script type="module" src="js/main.js"></script>
+<script>
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !location.hostname.includes('claude')) {
+    addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  }
+</script>
+</body>
+</html>

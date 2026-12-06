@@ -34,7 +34,7 @@ export class Particles {
       this.life[i] -= dt; const k = Math.max(0, this.life[i] / this.maxLife[i]);
       this.vel[i * 3 + 1] -= this.grav[i] * dt;
       this.pos[i * 3] += this.vel[i * 3] * dt; this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt; this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
-      this.vel[i * 3] *= 0.97; this.vel[i * 3 + 2] *= 0.97; this.size[i] += this.grow[i] * dt; this.alpha[i] = k * (this.grav[i] ? 1 : 0.55);
+      this.vel[i * 3] *= 0.97; this.vel[i * 3 + 2] *= 0.97; this.size[i] += this.grow[i] * dt; this.alpha[i] = k * (this.grav[i] ? 1 : 0.38);
     }
     for (const a of ['position', 'color', 'size', 'alpha']) this.geo.attributes[a].needsUpdate = true;
   }

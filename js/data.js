@@ -47,10 +47,17 @@ export const TRACKS = [
     desc: 'Pusingan akhir musim. Litar terpanjang dengan chicane teknikal.' },
 ];
 
+// Tahap pemandu: dari banyak bantuan (Pemula) ke tiada bantuan + banyak sekatan (Profesional)
 export const DIFFS = [
-  { id: 'easy', name: 'Mudah', ai: 0.84, mult: 0.8, grid: 5 },
-  { id: 'normal', name: 'Sederhana', ai: 0.93, mult: 1.0, grid: 6 },
-  { id: 'hard', name: 'Sukar', ai: 1.0, mult: 1.4, grid: 8 },
+  { id: 'beginner', name: 'Pemula', icon: '🟢', ai: 0.92, mult: 0.8, grid: 4, line: 'full', autoGas: true,
+    assist: { brake: 1, margin: 0.85, vmaxMul: 0.88, steer: 0.6, grass: 0.88, grassGrip: 0.9, grassDrag: 0.06, wall: 'soft', traction: false },
+    desc: 'Untuk semua umur. Stereng & brek dibantu, laju dihadkan, garisan lumba penuh, rumput & tembok tidak menghukum.' },
+  { id: 'amateur', name: 'Amatur', icon: '🟡', ai: 0.96, mult: 1.0, grid: 6, line: 'brake', autoGas: false,
+    assist: { brake: 0.55, steer: 0, grass: 0.62, grassGrip: 0.6, grassDrag: 0.35, wall: 'normal', traction: false },
+    desc: 'Bantuan brek ringan, zon brek ditanda merah. Rumput memperlahankan kereta.' },
+  { id: 'pro', name: 'Profesional', icon: '🔴', ai: 1.0, mult: 1.6, grid: 8, line: 'none', autoGas: false,
+    assist: { brake: 0, steer: 0, grass: 0.5, grassGrip: 0.5, grassDrag: 0.5, wall: 'hard', traction: true },
+    desc: 'Tiada bantuan. Tayar berpusing bila pecut kasar, roda terkunci bila brek penuh, tembok sangat menghukum. Ganjaran ×1.6.' },
 ];
 
 // Pemandu AI (rekaan). Setiap pemandu memandu satu pasukan.

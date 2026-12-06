@@ -29,6 +29,14 @@ function textTex(text, fg, bg, w = 256, h = 128, font = 'bold italic 90px Arial'
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+// tekstur dikongsi semua kereta
+const TEX = {};
+function canvasT(key, w, h, draw, rep) { if (TEX[key]) return TEX[key]; const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); } t.anisotropy = 4; return (TEX[key] = t); }
+const carbonTex = () => canvasT('carbon', 64, 64, (g, w, h) => { g.fillStyle = '#121418'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 8) for (let x = 0; x < w; x += 8) { const a = ((x + y) / 8) % 2; const gr = g.createLinearGradient(x, y, x + 8, y + 8); gr.addColorStop(0, a ? '#2a2e36' : '#17191e'); gr.addColorStop(1, a ? '#1a1d23' : '#262a31'); g.fillStyle = gr; g.fillRect(x, y, 8, 8); } }, 6);
+const shadowTex = () => canvasT('shadow', 64, 128, (g, w, h) => { const gr = g.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, h / 2); gr.addColorStop(0, 'rgba(0,0,0,0.85)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.save(); g.scale(1, 1); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.restore(); });
+const sidewallTex = () => canvasT('sidewall', 256, 256, (g, w, h) => { g.clearRect(0, 0, w, h); g.translate(w / 2, h / 2); g.strokeStyle = '#fff'; g.lineWidth = 7; g.beginPath(); g.arc(0, 0, 100, 0, 7); g.stroke(); g.font = 'bold italic 22px Arial'; g.fillStyle = '#fff'; g.textAlign = 'center';
+  for (const a of [0, Math.PI]) { g.save(); g.rotate(a); const txt = 'APEX  RACING'; for (let i = 0; i < txt.length; i++) { g.save(); g.rotate((i - txt.length / 2) * 0.13); g.fillText(txt[i], 0, -110); g.restore(); } g.restore(); } });
+
 export class CarModel {
   constructor(opt = {}) {
     const hi = opt.quality !== 'low';
@@ -37,9 +45,13 @@ export class CarModel {
     this.paint = new Mat({ color: 0x2050ff, metalness: 0.55, roughness: 0.28, ...(hi ? { clearcoat: 1, clearcoatRoughness: 0.08 } : {}) });
     this.accent = new Mat({ color: 0xffd000, metalness: 0.4, roughness: 0.32, ...(hi ? { clearcoat: 0.8, clearcoatRoughness: 0.1 } : {}) });
     this.dark = new THREE.MeshStandardMaterial({ color: 0x0f1115, metalness: 0.5, roughness: 0.45 });
-    this.carbon = new THREE.MeshStandardMaterial({ color: 0x16181d, metalness: 0.3, roughness: 0.35 });
+    this.carbon = new Mat({ color: 0xffffff, map: carbonTex(), metalness: 0.35, roughness: 0.32, ...(hi ? { clearcoat: 0.6, clearcoatRoughness: 0.15 } : {}) });
     const tyreM = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.92 });
-    const rimM = new THREE.MeshStandardMaterial({ color: 0x2b2e35, metalness: 0.85, roughness: 0.3 });
+    const rimM = new THREE.MeshStandardMaterial({ color: 0x3a3f48, metalness: 0.9, roughness: 0.25 });
+    this.discM = new THREE.MeshStandardMaterial({ color: 0x2a2220, metalness: 0.4, roughness: 0.6, emissive: 0xff4a10, emissiveIntensity: 0 });
+    // bayang sentuh di bawah kereta (nampak "berpijak" walau grafik rendah)
+    const sh = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 6.4), new THREE.MeshBasicMaterial({ map: shadowTex(), transparent: true, depthWrite: false, opacity: 0.75 }));
+    sh.rotation.x = -Math.PI / 2; sh.position.y = 0.025; sh.renderOrder = 1; G.add(sh); this.shadow = sh;
     const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; B.add(m); return m; };
 
     // lantai & papan
@@ -48,6 +60,12 @@ export class CarModel {
     // hidung (meruncing ke depan)
     const nose = taper(rounded(0.62, 0.42, 2.1, 0.16), 2.1, 0.42, 0.55, 1, 1, -0.12); add(nose, this.paint, 0, 0.42, 1.75);
     add(new THREE.BoxGeometry(0.26, 0.12, 0.18), this.paint, 0, 0.27, 2.82);
+    add(new THREE.BoxGeometry(0.09, 0.02, 1.7), this.accent, 0, 0.6, 1.55, 0.09); // jalur atas hidung
+    for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.04, 0.04, 0.12), this.dark, sx * 0.2, 0.52, 2.2); // kamera hidung
+    // resapan belakang (diffuser) + sirip
+    add(new THREE.BoxGeometry(1.1, 0.03, 0.55), this.carbon, 0, 0.2, -2.12, -0.32);
+    for (const x of [-0.42, -0.14, 0.14, 0.42]) add(new THREE.BoxGeometry(0.02, 0.16, 0.5), this.carbon, x, 0.2, -2.12, -0.32);
+    for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.03, 0.12, 2.6), this.carbon, sx * 0.76, 0.14, -0.4); // pagar tepi lantai
     // tab kokpit
     const tub = rounded(0.86, 0.56, 1.7, 0.22); add(tub, this.paint, 0, 0.5, 0.15);
     this.hideIn = [add(new THREE.BoxGeometry(0.62, 0.06, 0.85), this.dark, 0, 0.79, 0.15)]; // bukaan kokpit
@@ -68,9 +86,10 @@ export class CarModel {
     // kotak udara di atas kepala
     const airbox = taper(rounded(0.36, 0.3, 0.55, 0.12), 0.55, 1.1, 1.1, 0.7, 0.6, 0); this.airbox = add(airbox, this.paint, 0, 1.0, -0.35);
     add(new THREE.BoxGeometry(0.24, 0.18, 0.03), this.dark, 0, 1.02, -0.08);
+    add(new THREE.BoxGeometry(0.12, 0.07, 0.2), this.accent, 0, 1.2, -0.25); // pod kamera T-cam
     // halo
     const halo = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.035, 8, 20, Math.PI), this.carbon); halo.rotation.set(-Math.PI / 2 + 0.12, 0, Math.PI); halo.position.set(0, 0.92, 0.25); halo.castShadow = true; B.add(halo); this.halo = halo;
-    B.add(rod(new THREE.Vector3(0, 0.82, 0.68), new THREE.Vector3(0, 0.96, 0.6), 0.03, this.carbon));
+    this.pillar = rod(new THREE.Vector3(0, 0.82, 0.68), new THREE.Vector3(0, 0.96, 0.6), 0.03, this.carbon); B.add(this.pillar);
     for (const sx of [-1, 1]) B.add(rod(new THREE.Vector3(sx * 0.4, 0.88, 0.25), new THREE.Vector3(sx * 0.4, 0.75, -0.05), 0.03, this.carbon));
     // pemandu (topi keledar)
     this.helmet = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.3, roughness: 0.25 });
@@ -80,7 +99,7 @@ export class CarModel {
     add(new THREE.BoxGeometry(1.95, 0.035, 0.5), this.accent, 0, 0.12, 2.78);
     add(new THREE.BoxGeometry(1.8, 0.03, 0.26), this.paint, 0, 0.2, 2.62, -0.25);
     add(new THREE.BoxGeometry(1.6, 0.025, 0.18), this.accent, 0, 0.27, 2.52, -0.45);
-    for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.03, 0.26, 0.62), this.carbon, sx * 0.98, 0.2, 2.72);
+    for (const sx of [-1, 1]) { add(new THREE.BoxGeometry(0.03, 0.26, 0.62), this.carbon, sx * 0.98, 0.2, 2.72); add(new THREE.BoxGeometry(0.22, 0.02, 0.14), this.paint, sx * 0.86, 0.3, 2.5, -0.6); }
     // sayap belakang
     add(new THREE.BoxGeometry(1.05, 0.04, 0.36), this.paint, 0, 0.92, -2.35, 0.12);
     this.flap = add(new THREE.BoxGeometry(1.02, 0.03, 0.2), this.accent, 0, 1.04, -2.42, 0.4);
@@ -102,10 +121,13 @@ export class CarModel {
       const pivot = new THREE.Group(); pivot.position.set(x, r, z); G.add(pivot);
       const spin = new THREE.Group(); pivot.add(spin);
       const tyre = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, hi ? 26 : 14, 1), tyreM); tyre.rotation.z = Math.PI / 2; tyre.castShadow = true; spin.add(tyre);
-      const wall = new THREE.Mesh(new THREE.TorusGeometry(r * 0.78, 0.02, 4, hi ? 26 : 12), this.tyreBand || (this.tyreBand = new THREE.MeshBasicMaterial({ color: 0xff2a2a })));
-      wall.rotation.y = Math.PI / 2; wall.position.x = Math.sign(x) * (w / 2 + 0.003); spin.add(wall);
-      const rim = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.62, r * 0.62, w + 0.01, hi ? 18 : 10), rimM); rim.rotation.z = Math.PI / 2; spin.add(rim);
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.02, r * 1.1, 0.06), rimM); spin.add(cap);
+      // dinding tayar bertulis + jalur warna sebatian
+      const bandM = this.tyreBand || (this.tyreBand = new THREE.MeshBasicMaterial({ color: 0xff2a2a, map: sidewallTex(), transparent: true, depthWrite: false }));
+      for (const sd of [-1, 1]) { const ring = new THREE.Mesh(new THREE.RingGeometry(r * 0.6, r * 0.99, hi ? 32 : 16), bandM); ring.rotation.y = sd * Math.PI / 2; ring.position.x = sd * (w / 2 + 0.004); spin.add(ring); }
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.62, r * 0.62, w + 0.01, hi ? 18 : 10, 1, true), rimM); rim.rotation.z = Math.PI / 2; spin.add(rim);
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.5, r * 0.5, w * 0.5, 14), this.discM); disc.rotation.z = Math.PI / 2; spin.add(disc);
+      for (let k = 0; k < 5; k++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.03, r * 1.2, 0.05), rimM); sp.position.x = Math.sign(x) * (w / 2 - 0.01); sp.rotation.x = k / 5 * Math.PI; spin.add(sp); }
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, w + 0.05, 8), this.accent); hub.rotation.z = Math.PI / 2; spin.add(hub);
       // lengan suspensi
       const inner = new THREE.Vector3(Math.sign(x) * 0.42, front ? 0.42 : 0.38, z);
       for (const dz of [-0.25, 0.25]) { B.add(rod(new THREE.Vector3(inner.x, inner.y, z + dz), new THREE.Vector3(x - Math.sign(x) * w / 2, r + 0.08, z), 0.018, this.carbon)); B.add(rod(new THREE.Vector3(inner.x, inner.y - 0.2, z + dz), new THREE.Vector3(x - Math.sign(x) * w / 2, r - 0.1, z), 0.018, this.carbon)); }
@@ -125,10 +147,12 @@ export class CarModel {
       for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.2), tm); p.position.set(sx * 0.38, 0.62, -1.15); p.rotation.y = sx * Math.PI / 2; p.rotation.x = 0; this.body.add(p); this.decals.push(p); }
     }
   }
-  setCockpit(on) { for (const m of this.hideIn) m.visible = !on; this.airbox.visible = !on; this.halo.visible = !on; }
+  setCockpit(on) { for (const m of this.hideIn) m.visible = !on; this.airbox.visible = !on; this.halo.visible = !on; this.pillar.visible = !on; }
   setTyre(color) { if (this.tyreBand) this.tyreBand.color.set(color); }
   // kemaskini animasi roda/badan
-  animate(dt, v, steer, boost, roll = 0, pitch = 0, t = 0) {
+  animate(dt, v, steer, boost, roll = 0, pitch = 0, t = 0, brake = 0) {
+    // cakera brek membara merah bila brek kuat pada laju tinggi
+    this.glow = (this.glow || 0) + ((brake > 0.3 && v > 25 ? Math.min(1, v / 70) * brake : 0) * 2.5 - (this.glow || 0)) * Math.min(1, dt * (brake > 0.3 ? 4 : 1.2)); this.discM.emissiveIntensity = this.glow;
     this.spinA += (v / 0.36) * dt;
     for (const w of this.wheels) { w.spin.rotation.x = this.spinA; if (w.front) w.pivot.rotation.y = -steer * 0.4; }
     this.body.rotation.z = roll; this.body.rotation.x = pitch;
@@ -151,21 +175,30 @@ export class PlayerCar {
   reset() { // letak semula di tengah jalan
     const pt = this.t.pointAt(this.proj.s || 0, 0); this.x = pt.x; this.z = pt.z; this.h = this.phi = pt.h; this.v = Math.min(this.v, 10); this.yaw = 0;
   }
-  update(dt, inp, assist) {
+  // A = bantuan ikut tahap pemandu: { brake 0-1, steer 0-1, grass, grassGrip, grassDrag, wall 'soft'|'normal'|'hard', traction }
+  update(dt, inp, A = {}) {
     const p = this.p, t = this.t;
     let thr = inp.gas, brk = inp.brake; const hand = inp.hand && this.v > 8;
-    this.steerS += (inp.steer - this.steerS) * Math.min(1, dt * (Math.abs(inp.steer) > Math.abs(this.steerS) ? 7 : 10));
     // permukaan
     const pr = t.project(this.x, this.z, this.idx, this.proj); this.idx = pr.i; this.d = pr.d; this.s = pr.s;
+    // bantuan stereng (Pemula): tarik lembut ke garisan lumba di depan
+    let steerIn = inp.steer;
+    if (A.steer && this.v > 3) {
+      const sA = pr.s + 12 + Math.max(0, this.v) * 0.5; const tgtD = this.line && A.steerLine ? this.line[t.sampleAt(sA)] * 0.8 : 0; // Pemula: kekal di tengah jalan (selamat, bukan laluan terpantas)
+      const pt = t.pointAt(sA, tgtD, this._pt || (this._pt = {})); const want = Math.atan2(pt.x - this.x, pt.z - this.z);
+      const auto = clamp(wrapA(this.h - want) * 2.4, -1, 1); const w = A.steer * (1 - Math.min(1, Math.abs(inp.steer)) * 0.6);
+      steerIn = clamp(inp.steer + auto * w, -1, 1);
+    }
+    this.steerS += (steerIn - this.steerS) * Math.min(1, dt * (Math.abs(steerIn) > Math.abs(this.steerS) ? 7 : 10));
     const ad = Math.abs(pr.d); this.onGrass = ad > HALF_W + KERB_W + 0.6; const kerb = !this.onGrass && ad > HALF_W;
-    const gripMul = this.onGrass ? 0.6 : 1, topMul = this.onGrass ? 0.62 : 1;
+    const gripMul = this.onGrass ? (A.grassGrip ?? 0.6) : 1, topMul = this.onGrass ? (A.grass ?? 0.62) : 1;
     // bantuan brek: perlahan sebelum selekoh jika terlalu laju
-    if (assist && this.v > 20 && !this.onGrass) {
+    if (A.brake && this.v > 20 && !this.onGrass) {
       let kmax = 0; const look = Math.min(140, this.v * 1.6);
       for (let s = 10; s < look; s += 6) { const i = t.sampleAt(pr.s + s); kmax = Math.max(kmax, Math.abs(t.k[i]) * (1 - s / (look * 1.6))); }
       if (kmax > 0) {
         const R = 1 / kmax; const lat = p.grip * 1.05; const safe = Math.sqrt(R * lat / Math.max(0.05, 1 - R * p.aero * 1.05));
-        if (this.v > safe * 1.05) { const over = Math.min(1, (this.v - safe) / 12); thr *= 1 - over; brk = Math.max(brk, over * 0.75); }
+        if (this.v > safe * (A.margin || 1.04)) { const over = Math.min(1, (this.v - safe * (A.margin || 1)) / 12) * A.brake; thr *= 1 - over; brk = Math.max(brk, over * 0.8); }
       }
     }
     // ERS boost
@@ -173,14 +206,16 @@ export class PlayerCar {
     if (want && !this.boost) this.boosts++;
     this.boost = want; if (this.boost) this.ers = Math.max(0, this.ers - dt); else this.ers = Math.min(p.ersCap, this.ers + dt * (0.1 + brk * 0.9));
     // memanjang
-    const vmax = p.vmax * topMul * (this.boost ? 1.1 : 1);
+    const vmax = p.vmax * topMul * (A.vmaxMul || 1) * (this.boost ? 1.1 : 1);
     const ratio = clamp(Math.max(0, this.v) / vmax, 0, 1.2);
     let a = 0;
     if (thr > 0 && this.v >= -0.5) a += thr * p.acc * (this.boost ? p.ersPow : 1) * Math.max(0, 1 - Math.pow(ratio, 2.2)) * (ratio < 0.12 ? 1.25 : 1);
     if (brk > 0) { if (this.v > 0.6) a -= brk * p.brake * (1 + this.v / 150); else a -= brk * 7; }
     a -= (this.v > 0 ? 1 : -1) * (0.25 + 0.00035 * this.v * this.v) + (thr < 0.05 && this.v > 0 ? 1.8 : 0);
     if (this.v > vmax) a -= (this.v - vmax) * 1.5;
-    if (this.onGrass) a -= this.v * 0.35;
+    if (this.onGrass) a -= this.v * (A.grassDrag ?? 0.35);
+    // kawalan cengkaman (Profesional): pecut penuh pada laju rendah = tayar berpusing
+    this.spin = A.traction && thr > 0.8 && this.v > 0.5 && this.v < 28 ? (1 - this.v / 28) : 0; if (this.spin) a -= a > 0 ? a * 0.3 * this.spin : 0;
     if (kerb) a -= this.v * 0.04;
     if (hand) a -= 5;
     a -= 9.8 * (pr.slope || 0);
@@ -189,16 +224,18 @@ export class PlayerCar {
     this.v = Math.max(this.v, -14);
     // sisi / yaw
     const v = this.v, av = Math.abs(v); const latMax = (p.grip + p.aero * av * av) * gripMul;
-    const maxSteer = 0.5 / (1 + av / 26) + 0.045;
+    const lock = A.traction && brk > 0.85 && av > 35; // roda terkunci bila brek penuh (Profesional)
+    const maxSteer = (0.5 / (1 + av / 26) + 0.045) * (lock ? 0.55 : 1);
     let yawT = this.steerS * maxSteer * v / WB * -1; // -1 kerana kanan = heading berkurang
     const lim = latMax / Math.max(av, 1) * (hand ? 1.9 : 1);
     this.under = Math.max(0, Math.abs(yawT) - lim); yawT = clamp(yawT, -lim, lim);
     if (hand) yawT *= 1.25;
+    if (this.spin) yawT += -this.steerS * this.spin * 0.5;
     this.yaw += (yawT - this.yaw) * Math.min(1, dt * (hand ? 4 : 9));
     this.h = wrapA(this.h + this.yaw * dt);
-    const align = hand ? 1.6 : this.onGrass ? 3.5 : 9 + (assist ? 3 : 0);
+    const align = hand ? 1.6 : this.onGrass ? 3.5 : 9 + (A.steer ? 4 : A.brake ? 2 : 0) - (A.traction ? 1.5 : 0);
     const slipA = wrapA(this.h - this.phi); this.phi = wrapA(this.phi + slipA * Math.min(1, dt * align));
-    this.slip = Math.min(1, Math.abs(slipA) * 2.2 + this.under * 0.08 + (brk > 0.6 && av > 30 ? 0.25 : 0));
+    this.slip = Math.min(1, Math.abs(slipA) * 2.2 + this.under * 0.08 + (brk > 0.6 && av > 30 ? 0.25 : 0) + (this.spin ? this.spin * 0.6 : 0) + (lock ? 0.4 : 0));
     this.v -= Math.sign(this.v) * Math.abs(slipA) * av * 0.5 * dt;
     // gerak
     const dir = v >= 0 ? this.phi : this.h;
@@ -210,7 +247,7 @@ export class PlayerCar {
       this.x -= rx * sg * over; this.z -= rz * sg * over;
       const vx = Math.sin(this.phi) * this.v, vz = Math.cos(this.phi) * this.v; const vn = (vx * rx + vz * rz) * sg;
       if (vn > 0) {
-        const nvx = vx - rx * sg * vn * 1.35, nvz = vz - rz * sg * vn * 1.35; const sp = Math.hypot(nvx, nvz) * (1 - Math.min(0.5, vn / 60));
+        const nvx = vx - rx * sg * vn * 1.35, nvz = vz - rz * sg * vn * 1.35; const loss = A.wall === 'soft' ? Math.min(0.15, vn / 140) : A.wall === 'hard' ? Math.min(0.75, vn / 35) : Math.min(0.5, vn / 60); const sp = Math.hypot(nvx, nvz) * (1 - loss);
         this.phi = Math.atan2(nvx, nvz); this.v = sp * Math.sign(this.v || 1); this.h = wrapA(this.h + wrapA(hd - this.h) * Math.min(0.6, vn / 30)); this.yaw *= 0.3;
         this.impact = vn; if (vn > 4) this.wallHits++;
       }
@@ -231,7 +268,7 @@ export class PlayerCar {
   }
   sync(dt, time) {
     const m = this.model.group; m.position.set(this.x, this.y + 0.03, this.z); m.rotation.set(0, this.h, 0);
-    this.model.animate(dt, this.v, this.steerS, this.boost, this.roll, this.pitch, time);
+    this.model.animate(dt, this.v, this.steerS, this.boost, this.roll, this.pitch, time, this.brk || 0);
   }
 }
 
@@ -280,6 +317,7 @@ export class AICar {
     }
     vt = Math.min(vt, follow);
     const acc = this.p.acc * Math.max(0.15, 1 - Math.pow(this.v / (this.p.vmax * 1.1), 2.2)) * (this.boost ? this.p.ersPow : 1);
+    this.brk = this.v > vt + 2 ? 1 : 0;
     if (this.v < vt) this.v = Math.min(vt, this.v + acc * dt); else this.v = Math.max(vt, this.v - this.p.brake * 0.9 * dt);
     this.lane = clamp(lane, -HALF_W + 1.3, HALF_W - 1.3);
     const dd = clamp(this.lane - this.d, -1, 1) * 3.2 * dt; this.d += dd;
@@ -294,6 +332,6 @@ export class AICar {
   }
   sync(dt, time) {
     const m = this.model.group; m.position.set(this.x, this.y + 0.03, this.z); m.rotation.set(0, this.h, 0);
-    this.model.animate(dt, this.v, this.steer, this.boost, clamp(this.t.k[this.t.sampleAt(this.s)] * this.v * 0.05, -0.05, 0.05), this.pitchT, time);
+    this.model.animate(dt, this.v, this.steer, this.boost, clamp(this.t.k[this.t.sampleAt(this.s)] * this.v * 0.05, -0.05, 0.05), this.pitchT, time, this.brk || 0);
   }
 }

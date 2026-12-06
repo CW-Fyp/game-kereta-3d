@@ -145,7 +145,7 @@ export class Track {
     }
     // ---- kawasan run-off ----
     const roCol = { grass: '#4d8a30', sand: '#c99b62', asphalt: '#33343c' }[th.runoff];
-    const roTex = canvasTex(256, 256, (c, w, h) => noiseFill(c, w, h, roCol, 0.25, 9000, 2), [3, this.L / 16], aniso);
+    const roTex = canvasTex(256, 256, (c, w, h) => { noiseFill(c, w, h, roCol, 0.22, 9000, 2); if (th.runoff === 'grass') { c.fillStyle = 'rgba(255,255,255,0.09)'; c.fillRect(0, 0, w, h / 2); } }, [3, this.L / 16], aniso);
     const roMat = new THREE.MeshStandardMaterial({ map: roTex, roughness: 0.95 });
     g.add(this.ribbon(0, N, HALF_W + KERB_W, this.wallD + 0.3, 0.0, -0.05, roMat, 16, true));
     g.add(this.ribbon(0, N, -this.wallD - 0.3, -HALF_W - KERB_W, -0.05, 0.0, roMat, 16, true));
@@ -156,8 +156,8 @@ export class Track {
       i = 0; const gr = new Uint8Array(N); for (let k = 0; k < N; k++) if (Math.abs(this.k[k]) > 1 / 90) for (let o = -12; o <= 6; o++) gr[(k + o + N) % N] = this.k[k] < 0 ? 2 : 1;
       while (i < N) { if (!gr[i]) { i++; continue; } let j = i; const side = gr[i]; while (j < N && gr[j] === side) j++;
         // selekoh kanan (k<0) -> luar di kiri (d negatif)
-        if (side === 2) g.add(this.ribbon(i, j, -this.wallD + 0.4, -HALF_W - KERB_W - 3, 0.015, 0.015, grMat, 8));
-        else g.add(this.ribbon(i, j, HALF_W + KERB_W + 3, this.wallD - 0.4, 0.015, 0.015, grMat, 8)); i = j; }
+        if (side === 2) g.add(this.ribbon(i, j, -this.wallD + 0.4, -HALF_W - KERB_W - 3, 0.04, 0.04, grMat, 8));
+        else g.add(this.ribbon(i, j, HALF_W + KERB_W + 3, this.wallD - 0.4, 0.04, 0.04, grMat, 8)); i = j; }
     }
     // ---- tembok / penghadang ----
     const wallTex = canvasTex(256, 64, (c, w, h) => {
@@ -399,6 +399,9 @@ export class Track {
       const m4 = new THREE.Matrix4(), col = new THREE.Color(); let n = 0; const palette = ['#e63946', '#f1faee', '#ffd60a', '#1d4fd8', '#2a9d8f', '#ff7a00', '#111111', '#b5179e'];
       for (let r = 0; r < rows; r++) for (let x = -len / 2 + 0.6; x < len / 2 - 0.6; x += 1.1 * 6 / per) { if (n >= im.count) break; if (rnd() < 0.15) continue; m4.makeTranslation(x + (rnd() - 0.5) * 0.3, 0.9 + r * 0.9 + 0.45, -depth / 2 + (r + 0.5) * depth / rows); im.setMatrixAt(n, m4); im.setColorAt(n, col.set(palette[Math.floor(rnd() * palette.length)])); n++; }
       im.count = n; grp.add(im); this.crowd = this.crowd || []; this.crowd.push(im);
+      const heads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.2, 6, 4), new THREE.MeshStandardMaterial({ roughness: 0.8 }), n); const hm = new THREE.Matrix4(), hp = new THREE.Vector3(), hq = new THREE.Quaternion(), hs = new THREE.Vector3(1, 1, 1); const skins = ['#f1c9a5', '#c68863', '#8d5524', '#e0ac69', '#ffdbac'];
+      for (let k = 0; k < n; k++) { im.getMatrixAt(k, hm); hm.decompose(hp, hq, hs); hp.y += 0.62; hs.set(1, 1, 1); hm.compose(hp, hq, hs); heads.setMatrixAt(k, hm); heads.setColorAt(k, col.set(skins[Math.floor(rnd() * skins.length)])); }
+      grp.add(heads); this.crowd.push(heads);
     };
     const night = this.theme.night;
     mk(-140, -30, 1, 14, 9, night ? 0x2a2f45 : 0x5b6676); mk(30, 150, 1, 14, 9, night ? 0x2a2f45 : 0x5b6676);
@@ -462,7 +465,7 @@ export function mergeGeos(list) {
 
 // Langit kubah dengan kecerunan, matahari dan bintang
 export function makeSky(theme) {
-  const geo = new THREE.SphereGeometry(3000, 32, 16);
+  const geo = new THREE.SphereGeometry(2500, 32, 16);
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { top: { value: new THREE.Color(theme.skyTop) }, hor: { value: new THREE.Color(theme.skyHor) }, sunC: { value: new THREE.Color(theme.sun) }, sunD: { value: new THREE.Vector3(...theme.sunPos).normalize() }, night: { value: theme.night ? 1 : 0 } },
@@ -473,6 +476,9 @@ export function makeSky(theme) {
         if (vD.y < 0.0) c = hor * 0.9;
         float s = max(dot(vD, sunD), 0.0); c += sunC * (pow(s, 600.0) * (night > 0.5 ? 1.2 : 4.0) + pow(s, 12.0) * 0.35);
         if (night > 0.5) { vec3 q = floor(vD * 420.0); float st = step(0.9965, h(q)); c += vec3(st) * smoothstep(0.05, 0.4, vD.y); }
+        else if (vD.y > 0.0) { vec2 p = vD.xz / (vD.y + 0.12) * 1.6; float n = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { vec2 ip = floor(p), fp = fract(p); fp = fp * fp * (3.0 - 2.0 * fp);
+            float v = mix(mix(h(vec3(ip, 0.0)), h(vec3(ip + vec2(1.0, 0.0), 0.0)), fp.x), mix(h(vec3(ip + vec2(0.0, 1.0), 0.0)), h(vec3(ip + vec2(1.0, 1.0), 0.0)), fp.x), fp.y); n += v * a; p *= 2.03; a *= 0.5; }
+          float cl = smoothstep(0.52, 0.8, n) * smoothstep(0.02, 0.25, vD.y); vec3 cc = mix(hor * 1.05, vec3(1.0), 0.65) + sunC * pow(s, 4.0) * 0.4; c = mix(c, cc, cl * 0.85); }
         gl_FragColor = vec4(c, 1.0); }`,
   });
   const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = -1; return m;

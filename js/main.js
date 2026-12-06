@@ -8,7 +8,7 @@ import { OutputPass } from '../vendor/addons/postprocessing/OutputPass.js';
 import { CARS, LIVERIES, TRACKS, DIFFS, DRIVERS, POINTS, UPGRADES, MAX_UP, upCost, CRATES, RARITY, QUEST_POOL } from './data.js';
 import { DEFAULT_KEYS, loadSave, writeSave, newSave, loadSettings, writeSettings, carStats, rating, physFromStats, xpNeed, ensureDaily, questProgress, achProgress, ACH } from './save.js';
 import { Track, makeSky, THEMES, HALF_W } from './track.js';
-import { CarModel, PlayerCar, AICar } from './car.js';
+import { CarModel, PlayerCar, AICar, aiProfile } from './car.js';
 import { Particles, Skids } from './fx.js';
 import { Garage } from './garage.js';
 import { sfx, unlockAudio, audioOn, setVolumes, musicStart, musicStop, engineStart, engineStop, engineUpdate } from './audio.js';
@@ -43,7 +43,8 @@ const blurPass = new ShaderPass({
   fragmentShader: `uniform sampler2D tDiffuse; uniform float strength; uniform vec2 center; varying vec2 vUv;
     void main(){ vec2 d = vUv - center; float r = length(d); vec4 c = vec4(0.0); float w = 0.0;
       for (int i = 0; i < 8; i++) { float f = float(i) / 7.0; float k = 1.0 - f * 0.5; c += texture2D(tDiffuse, vUv - d * strength * f * smoothstep(0.08, 0.6, r)) * k; w += k; }
-      gl_FragColor = c / w; }`,
+      c /= w; vec3 col = c.rgb; float l = dot(col, vec3(0.299, 0.587, 0.114)); col = mix(vec3(l), col, 1.12); col = (col - 0.5) * 1.05 + 0.5;
+      col *= 1.0 - 0.32 * smoothstep(0.45, 0.95, r); gl_FragColor = vec4(col, c.a); }`,
 });
 composer.addPass(blurPass); composer.addPass(new OutputPass());
 
@@ -256,9 +257,10 @@ function renderSettings() {
   seg('sGhost', ST.ghost ? 1 : 0, (v) => (ST.ghost = v === '1'));
   for (const [id, k] of [['sMusVol', 'musicVol'], ['sSfxVol', 'sfxVol']]) { $(id).value = ST[k]; $(id).oninput = () => { ST[k] = +$(id).value; setVolumes(ST); writeSettings(ST); }; }
   renderKeys(); $('installNote').innerHTML = installHint();
-  seg('sSteer', ST.steer, (v) => (ST.steer = v));
+  seg('sSteer', ST.steer, (v) => { ST.steer = v; if (v === 'gyro') enableGyro(true); });
+  seg('sSide', ST.side, (v) => (ST.side = v));
   seg('sAuto', ST.autoGas ? 1 : 0, (v) => (ST.autoGas = v === '1'));
-  seg('sAssist', ST.assist ? 1 : 0, (v) => (ST.assist = v === '1'));
+  seg('sGyroInv', ST.gyroInv ? 1 : 0, (v) => (ST.gyroInv = v === '1'));
   seg('sCam', ST.cam, (v) => (ST.cam = +v));
   seg('sShake', ST.shake ? 1 : 0, (v) => (ST.shake = v === '1'));
   $('sSens').value = ST.sens; $('sSens').oninput = () => { ST.sens = +$('sSens').value; writeSettings(ST); };
@@ -270,7 +272,7 @@ $('resetBtn').onclick = async () => {
 };
 
 // ---------- PILIH LUMBA ----------
-let selMode = 'career', selTrack = 0, selDiff = 1;
+let selMode = 'career', selTrack = 0, selDiff = S.lastDiff ?? 0;
 function trackThumb(cv, def) {
   const g = cv.getContext('2d'); const w = cv.width = 220, h = cv.height = 100; g.clearRect(0, 0, w, h);
   const th = THEMES[def.theme]; const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, th.skyTop); gr.addColorStop(1, th.skyHor); g.fillStyle = gr; g.fillRect(0, 0, w, h);
@@ -298,8 +300,8 @@ function renderRaceSel() {
     el.onclick = () => { if (el.classList.contains('lock')) { sfx.error(); toast(selMode === 'career' ? 'Kerjaya mengikut urutan pusingan' : 'Habiskan litar sebelumnya untuk buka'); return; } selTrack = i; sfx.click(); renderRaceSel(); };
   });
   $('diffRow').classList.toggle('hidden', selMode === 'tt');
-  $('diffSeg').innerHTML = DIFFS.map((d, i) => `<button class="${i === selDiff ? 'on' : ''}" data-i="${i}">${d.name}${d.mult !== 1 ? ` ×${d.mult}` : ''}</button>`).join('');
-  for (const b of $('diffSeg').querySelectorAll('button')) b.onclick = () => { selDiff = +b.dataset.i; sfx.click(); renderRaceSel(); };
+  $('diffSeg').innerHTML = DIFFS.map((d, i) => `<button class="lvl ${i === selDiff ? 'on' : ''}" data-i="${i}"><b>${d.icon} ${d.name}</b><em>Ganjaran ×${d.mult}</em><small>${d.desc}</small></button>`).join('');
+  for (const b of $('diffSeg').querySelectorAll('button')) b.onclick = () => { selDiff = +b.dataset.i; S.lastDiff = selDiff; persist(); sfx.click(); renderRaceSel(); };
 }
 function standings() {
   const pts = S.career.points; const rows = [{ name: S.name, pts: pts.ME || 0, me: true }, ...DRIVERS.map((d) => ({ name: d.name, pts: pts[d.code] || 0 }))];
@@ -359,11 +361,12 @@ $('tReset').onclick = () => R?.player.reset();
 function readInput() {
   const any = (act) => ST.keys[act].some((c) => c && keys[c]);
   let steer = (any('right') ? 1 : 0) - (any('left') ? 1 : 0);
+  if (touchOn()) { if (ST.steer === 'wheel') { wheelTick(); steer += touchSt.wheel; } else if (ST.steer === 'gyro') { gyroTick(); steer += touchSt.gyro; } }
   steer += (touchSt.r ? 1 : 0) - (touchSt.l ? 1 : 0) + touchSt.joy;
   inp.steer = clamp(steer, -1, 1) * ST.sens; inp.steer = clamp(inp.steer, -1, 1);
   inp.gas = (any('gas') || touchSt.gas) ? 1 : 0;
   inp.brake = (any('brake') || touchSt.brake) ? 1 : 0;
-  if (touchOn() && ST.autoGas && !inp.brake) inp.gas = 1;
+  if (ST.autoGas && !inp.brake) inp.gas = 1;
   inp.hand = !!(any('drift') || touchSt.hand);
   inp.boost = !!(any('boost') || touchSt.boost);
   if (window.__autoDrive && R) autopilot(window.__autoDrive);
@@ -376,6 +379,81 @@ function autopilot(target = 45) {
   inp.gas = p.v < vt ? 1 : 0; inp.brake = p.v > vt + 3 ? 1 : 0; inp.hand = false; inp.boost = target > 100 && k < 0.002 && p.v < vt - 5;
 }
 
+// ---------- GARISAN LUMBA (Pemula: penuh, Amatur: zon brek sahaja) ----------
+function racingLine(track, prof, vmax, mode) {
+  if (!mode || mode === 'none') return null;
+  const N = track.N, pos = [], col = [], idx = []; const c = new THREE.Color(); const W = 0.22;
+  for (let i = 0; i < N; i++) {
+    const v0 = prof.v[i], v1 = prof.v[(i + 12) % N]; const brake = v0 - v1 > 1.5; const slow = v0 < vmax * 0.8;
+    if (mode === 'brake' && !brake) continue;
+    c.set(brake ? '#ff2b2b' : slow ? '#ffc531' : '#2bd9ff'); if (track.theme.night) c.multiplyScalar(0.55);
+    const base = pos.length / 3;
+    for (const k of [i, (i + 1) % N]) {
+      const d = prof.line[k] * 0.8; const rx = -track.tz[k], rz = track.tx[k];
+      for (const sd of [-W, W]) { pos.push(track.px[k] + rx * (d + sd), track.py[k] + 0.05, track.pz[k] + rz * (d + sd)); col.push(c.r, c.g, c.b); }
+    }
+    idx.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: track.theme.night ? 0.3 : 0.45, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  m.renderOrder = 2; return m;
+}
+
+// ---------- STERENG ATAS SKRIN & GYRO ----------
+let wheelId = null, wheelRot = 0, wheelA0 = 0, wheelBase = 0; touchSt.wheel = 0; touchSt.gyro = 0;
+(() => {
+  const w = $('wheel');
+  const ang = (e) => { const r = w.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI; };
+  w.addEventListener('pointerdown', (e) => { e.preventDefault(); wheelId = e.pointerId; try { w.setPointerCapture(wheelId); } catch (er) { } wheelA0 = ang(e); wheelBase = wheelRot; unlockAudio(); });
+  w.addEventListener('pointermove', (e) => { if (e.pointerId !== wheelId) return; let d = ang(e) - wheelA0; d = ((d + 540) % 360) - 180; wheelRot = clamp(wheelBase + d, -150, 150); });
+  const end = () => { wheelId = null; }; w.addEventListener('pointerup', end); w.addEventListener('pointercancel', end); w.addEventListener('lostpointercapture', end);
+})();
+function wheelTick() {
+  if (wheelId === null) wheelRot *= 0.8; // spring balik ke tengah
+  touchSt.wheel = clamp(wheelRot / 110, -1, 1); $('wheel').firstElementChild.style.transform = `rotate(${wheelRot}deg)`;
+}
+const gyro = { v: 0, zero: 0, ok: false, on: false };
+function onMotion(e) {
+  const g = e.accelerationIncludingGravity; if (!g || g.x == null) return;
+  const ang = (screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0;
+  let t = ang === 90 ? -g.y : (ang === -90 || ang === 270) ? g.y : g.x; t /= 9.81; if (isIOS) t = -t;
+  gyro.v = gyro.v * 0.6 + t * 0.4; gyro.ok = true;
+}
+async function enableGyro(fromTap) {
+  try {
+    if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+      const r = await DeviceMotionEvent.requestPermission(); if (r !== 'granted') { toast('Izin gyro ditolak — guna anak panah/stereng'); return false; }
+    }
+  } catch (e) { if (fromTap) toast('Gyro tidak dibenarkan di sini (cuba buka game di pelayar biasa)'); return false; }
+  if (!gyro.on) { addEventListener('devicemotion', onMotion); gyro.on = true; }
+  return true;
+}
+function gyroTick() {
+  const raw = (gyro.v - gyro.zero) * (ST.gyroInv ? -1 : 1); let st = Math.abs(raw) < 0.03 ? 0 : raw / 0.4;
+  touchSt.gyro = clamp(st, -1, 1); $('gyroDot').style.left = `${50 + touchSt.gyro * 42}%`;
+}
+$('gyroCal').onclick = () => { gyro.zero = gyro.v; sfx.click(); toast('Gyro ditengahkan'); };
+function applyCtlLayout() {
+  const m = ST.steer;
+  $('tArrows').classList.toggle('hidden', m !== 'buttons'); $('joy').classList.toggle('hidden', m !== 'joystick');
+  $('wheel').classList.toggle('hidden', m !== 'wheel'); $('gyroBox').classList.toggle('hidden', m !== 'gyro');
+  $('tGas').classList.toggle('hidden', !!ST.autoGas); document.body.classList.toggle('ctl-right', ST.side === 'right');
+}
+// panel kawalan & grafik pantas (menu depan + jeda)
+function renderCtlCard() {
+  const sg = (id, val, set) => { for (const b of $(id).querySelectorAll('button')) { b.classList.toggle('on', b.dataset.v === String(val)); b.onclick = () => { set(b.dataset.v); writeSettings(ST); sfx.click(); renderCtlCard(); if (R) applyCtlLayout(); }; } };
+  sg('cSteer', ST.steer, (v) => { ST.steer = v; if (v === 'gyro') enableGyro(true); });
+  sg('cSide', ST.side, (v) => (ST.side = v));
+  sg('cAuto', ST.autoGas ? 1 : 0, (v) => (ST.autoGas = v === '1'));
+  sg('cTouch', ST.touchCtl, (v) => { ST.touchCtl = v; if (R) { $('touch').classList.toggle('hidden', !touchOn()); document.body.classList.toggle('touchui', touchOn()); } });
+  sg('cQual', ST.quality, (v) => { ST.quality = v; setQuality(resolveQ()); });
+  const tips = { buttons: 'Tekan ◀ ▶ untuk belok.', wheel: 'Pusing stereng dengan ibu jari — lepas, ia kembali ke tengah.', gyro: 'Condongkan phone macam stereng. Tekan ⟲ TENGAH untuk set kedudukan lurus.', joystick: 'Leret joystick ke kiri/kanan.' };
+  $('cHint').textContent = tips[ST.steer] + (ST.autoGas ? ' Gas automatik: kereta pecut sendiri, tekan BREK untuk perlahan.' : ' Gas manual: tekan GAS untuk pecut.');
+}
+function openCtlCard() { renderCtlCard(); $('ctlCard').classList.remove('hidden'); sfx.click(); }
+$('cOk').onclick = () => { $('ctlCard').classList.add('hidden'); sfx.click(); };
+$('cKeys').onclick = () => { $('ctlCard').classList.add('hidden'); if (R) { if (!paused) togglePause(true); toast('Tukar kekunci di Menu → Tetapan'); return; } go('settings'); setTimeout(() => $('keyList').scrollIntoView({ block: 'center' }), 50); };
+
 // ---------- GHOST (Ujian Masa) ----------
 const GHOST_KEY = 'apexFormula.ghost.';
 function loadGhost(id) { try { const g = JSON.parse(localStorage.getItem(GHOST_KEY + id) || 'null'); return g && g.d && g.d.length > 12 ? g : null; } catch (e) { return null; } }
@@ -383,7 +461,7 @@ function saveGhost(id, g) { try { localStorage.setItem(GHOST_KEY + id, JSON.stri
 function makeGhostModel(scene) {
   const m = new CarModel({ quality: 'low' }); const gm = new THREE.MeshBasicMaterial({ color: 0x5fe3ff, transparent: true, opacity: 0.33, depthWrite: false });
   m.group.traverse((o) => { if (o.isMesh) { o.material = gm; o.castShadow = false; o.receiveShadow = false; } });
-  m.group.visible = false; scene.add(m.group); return m;
+  m.shadow.visible = false; m.group.visible = false; scene.add(m.group); return m;
 }
 // rakam satu sampel setiap 0.1 s: [masa pusingan, x, y, z, heading, jarak dalam pusingan]
 function ghostRecord(dt) {
@@ -433,6 +511,7 @@ async function startRace(cfg) {
   sun.castShadow = quality === 'high'; sun.shadow.mapSize.set(isTouch ? 1024 : 2048, isTouch ? 1024 : 2048);
   const sc = sun.shadow.camera; sc.left = -45; sc.right = 45; sc.top = 45; sc.bottom = -45; sc.near = 1; sc.far = 400; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
+  let carLight = null; if (theme.night) { carLight = new THREE.PointLight(0xfff0dd, 60, 30, 1.6); scene.add(carLight); } // lampu sorot litar malam ikut kereta
   renderer.toneMappingExposure = theme.exposure;
   setLoad(75, 'Memanaskan tayar…'); await sleep(20);
   // kereta pemain
@@ -455,9 +534,10 @@ async function startRace(cfg) {
     const gp = track.gridPos(sl); const dist = -(10 + sl * 8.5);
     c.place(gp, dist); c.slot = sl; c.lapsDone = 0; c.lapStart = 0; c.best = Infinity; c.finished = false; c.finishT = 0; c.lapTimes = [];
   }
-  const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.08, 4000);
+  const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 2800);
+  const prof = aiProfile(track, player.p); player.line = prof.line; const lineMesh = racingLine(track, prof, player.p.vmax, diff.line); if (lineMesh) scene.add(lineMesh);
   const smoke = new Particles(scene, quality === 'high' ? 260 : 120, false), sparks = new Particles(scene, 120, true), skids = new Skids(scene, quality === 'high' ? 1600 : 700);
-  R = { cfg, def, diff, scene, track, sky, envRT, sun, hemi, player, cars, ais, camera, smoke, sparks, skids, state: 'intro', t: 0, time: 0, introT: 0, lightN: 0, lightT: 0,
+  R = { cfg, def, diff, scene, track, sky, envRT, sun, hemi, carLight, player, cars, ais, camera, smoke, sparks, skids, state: 'intro', t: 0, time: 0, introT: 0, lightN: 0, lightT: 0,
     camMode: ST.cam, camPos: new THREE.Vector3(), camLook: new THREE.Vector3(), shake: 0, fov: 62, lastPos: pSlot + 1, posGrace: 0, skidT: 0, hudT: 0, finishT: 0, fastest: { t: Infinity, car: null },
     tvIdx: -1, msgT: 0, resultsOpen: false };
   if (cfg.mode === 'tt') { R.ghost = loadGhost(def.id); R.ghostModel = makeGhostModel(scene); R.rec = []; R.recT = 0; }
@@ -466,8 +546,8 @@ async function startRace(cfg) {
   player.sync(0, 0); for (const a of ais) a.sync(0, 0);
   setLoad(100, 'Sedia!'); await sleep(120);
   $('loading').classList.add('hidden'); $('hud').classList.remove('hidden'); $('touch').classList.toggle('hidden', !touchOn()); document.body.classList.toggle('touchui', touchOn());
-  $('tL').classList.toggle('hidden', ST.steer !== 'buttons'); $('tR').classList.toggle('hidden', ST.steer !== 'buttons'); $('joy').classList.toggle('hidden', ST.steer !== 'joystick');
-  $('tGas').classList.toggle('hidden', ST.autoGas);
+  applyCtlLayout();
+  if (touchOn() && ST.steer === 'gyro') { enableGyro(false); setTimeout(() => { if (R && !gyro.ok) { toast('📱 Gyro tidak dikesan — tukar ke anak panah'); ST.steer = 'buttons'; applyCtlLayout(); } else gyro.zero = gyro.v; }, 1800); }
   $('hGhost').classList.add('hidden');
   $('hPosOf').textContent = '/' + cars.length; $('tower').classList.toggle('hidden', cfg.mode === 'tt');
   engineStart();
@@ -498,16 +578,16 @@ $('restartBtn').onclick = () => { paused = false; startRace(R.cfg); };
 $('quitBtn').onclick = () => quitToMenu();
 $('pSoundBtn').onclick = () => { ST.sound = !ST.sound; setVolumes(ST); writeSettings(ST); togglePause(true); };
 $('pQualBtn').onclick = () => { ST.quality = { auto: 'high', high: 'low', low: 'auto' }[ST.quality]; writeSettings(ST); setQuality(resolveQ()); togglePause(true); };
-$('pHelpBtn').onclick = () => showTutorial(false);
+$('pHelpBtn').onclick = openCtlCard;
 document.addEventListener('visibilitychange', () => { if (document.hidden && R && R.state !== 'done' && mode === 'race') togglePause(true); });
 function quitToMenu() { if (R) disposeRace(); mode = 'menu'; paused = false; hideAllUI(); renderPass.scene = garage.scene; renderPass.camera = garage.camera; renderer.toneMappingExposure = 1; blurPass.enabled = false; $('speedfx').style.opacity = 0; go('menu'); }
 
 function showTutorial(beforeRace) {
   $('tutBody').innerHTML = (touchOn() ? `
-    <div><b>STERENG</b>${ST.steer === 'joystick' ? 'Leret joystick kiri ke kiri/kanan.' : 'Tekan butang ◀ ▶ di kiri bawah.'}</div>
-    <div><b>GAS & BREK</b>Butang hijau GAS dan merah BREK di kanan. Tekan BREK semasa berhenti untuk undur.${ST.autoGas ? ' (Gas automatik ON)' : ''}</div>
+    <div><b>STERENG (${ST.side === 'right' ? 'kanan' : 'kiri'})</b>${{ joystick: 'Leret joystick ke kiri/kanan.', wheel: 'Pusing stereng dengan ibu jari, lepas untuk lurus.', gyro: 'Condongkan phone macam stereng. ⟲ TENGAH untuk set lurus.' }[ST.steer] || 'Tekan butang ◀ ▶.'}</div>
+    <div><b>GAS & BREK</b>${ST.autoGas ? 'Gas AUTOMATIK — kereta pecut sendiri, tekan BREK merah untuk perlahan.' : 'Tekan GAS hijau untuk pecut, BREK merah untuk perlahan/undur.'} Tukar di 🎮 Kawalan.</div>
     <div><b>⚡ ERS BOOST</b>Tekan & tahan untuk kuasa tambahan. Bateri dicas semula bila anda membrek.</div>
-    <div><b>DRIFT</b>Tahan DRIFT sambil membelok untuk gelincir di selekoh tajam. ↺ letak semula kereta.</div>`
+    <div><b>DRIFT</b>Tahan DRIFT sambil membelok untuk gelincir di selekoh tajam. ↺ (atas kanan) letak semula kereta.</div>`
     : `
     <div><b>PANDU</b>${keyTxt('gas')} gas · ${keyTxt('brake')} brek/undur · ${keyTxt('left')} kiri · ${keyTxt('right')} kanan</div>
     <div><b>⚡ ERS BOOST</b>${keyTxt('boost')} — kuasa tambahan. Dicas semula semasa membrek.</div>
@@ -560,7 +640,7 @@ function updateRace(dt) {
   if (racing) {
     r.time += dt;
     if (p.finished) autopilot(42);
-    p.update(dt, inp, ST.assist);
+    p.update(dt, inp, r.diff.assist);
     if (p.boosts !== r.boostsSeen) { if (p.boosts > (r.boostsSeen || 0)) sfx.boost(); r.boostsSeen = p.boosts; }
     const leaderDist = Math.max(...r.cars.map((c) => c.dist));
     for (const a of r.ais) { const gap = a.dist - p.dist; const rubber = gap > 150 ? 0.97 : gap < -150 ? 1.035 : 1; a.update(dt, r.cars, 1, rubber); }
@@ -576,9 +656,9 @@ function updateRace(dt) {
   r.skidT -= dt;
   if (racing && p.v > 6 && (p.slip > 0.32 || (inp.hand && p.v > 10)) && !p.onGrass) {
     if (r.skidT <= 0) { r.skidT = 0.03; const sx = Math.sin(p.h), sz = Math.cos(p.h), rx = -Math.cos(p.h), rz = Math.sin(p.h); for (const s of [-1, 1]) r.skids.add(p.x - sx * 1.72 + rx * s * 0.8, p.y, p.z - sz * 1.72 + rz * s * 0.8, p.phi); }
-    if (Math.random() < 0.7) { const sx = Math.sin(p.h), sz = Math.cos(p.h); const rx = -Math.cos(p.h), rz = Math.sin(p.h); const s = Math.random() < 0.5 ? -1 : 1; const g = t.def.theme === 'desert' ? [0.85, 0.75, 0.6] : [0.82, 0.82, 0.85]; r.smoke.emit(p.x - sx * 1.8 + rx * s * 0.8, p.y + 0.3, p.z - sz * 1.8 + rz * s * 0.8, rnd(-1, 1) - sx * 2, rnd(0.5, 1.5), rnd(-1, 1) - sz * 2, rnd(0.8, 1.6), 0.8, 2.5, ...g); }
+    if (Math.random() < 0.45) { const sx = Math.sin(p.h), sz = Math.cos(p.h); const rx = -Math.cos(p.h), rz = Math.sin(p.h); const s = Math.random() < 0.5 ? -1 : 1; const g = t.def.theme === 'desert' ? [0.85, 0.75, 0.6] : [0.82, 0.82, 0.85]; r.smoke.emit(p.x - sx * 1.8 + rx * s * 0.8, p.y + 0.3, p.z - sz * 1.8 + rz * s * 0.8, rnd(-1, 1) - sx * 2, rnd(0.5, 1.5), rnd(-1, 1) - sz * 2, rnd(0.5, 1.0), 0.45, 1.3, ...g); }
   }
-  if (racing && p.onGrass && p.v > 8 && Math.random() < 0.6) { const c = t.theme.runoff === 'sand' || t.def.theme === 'desert' ? [0.85, 0.7, 0.5] : [0.45, 0.4, 0.3]; r.smoke.emit(p.x - Math.sin(p.h) * 2, p.y + 0.2, p.z - Math.cos(p.h) * 2, rnd(-1, 1), rnd(1, 2), rnd(-1, 1), 1, 0.7, 2, ...c); }
+  if (racing && p.onGrass && p.v > 8 && Math.random() < 0.4) { const c = t.theme.runoff === 'sand' || t.def.theme === 'desert' ? [0.85, 0.7, 0.5] : [0.45, 0.4, 0.3]; r.smoke.emit(p.x - Math.sin(p.h) * 2, p.y + 0.2, p.z - Math.cos(p.h) * 2, rnd(-1, 1), rnd(1, 2), rnd(-1, 1), 0.8, 0.45, 1.1, ...c); }
   r.smoke.update(dt); r.sparks.update(dt);
   p.sync(dt, r.t); for (const a of r.ais) a.sync(dt, r.t);
   t.update(r.t);
@@ -586,13 +666,14 @@ function updateRace(dt) {
   if (r.state === 'finish') { r.finishT += dt; if (r.finishT > 6 || r.ais.every((a) => a.finished)) endRace(); }
   updateCamera(dt);
   // bayang matahari ikut pemain
+  if (r.carLight) r.carLight.position.set(p.x, p.y + 7, p.z);
   const sd = r.sun.userData.dir; r.sun.position.set(p.x + sd.x * 150, p.y + sd.y * 150, p.z + sd.z * 150); r.sun.target.position.set(p.x, p.y, p.z);
   // bunyi
   if (racing) engineUpdate(p.rpm, p.thr || 0, p.onGrass ? 0 : p.slip, clamp(p.v / 90, 0, 1), p.boost);
   if (p.shifted && p.v > 5 && racing) sfx.shift();
   // kesan kelajuan
   const sp01 = clamp((p.v - 45) / 45, 0, 1);
-  blurPass.uniforms.strength.value = quality === 'high' ? sp01 * 0.028 + (p.boost ? 0.02 : 0) : 0; blurPass.enabled = quality === 'high' && blurPass.uniforms.strength.value > 0.002;
+  blurPass.uniforms.strength.value = quality === 'high' ? sp01 * 0.022 + (p.boost ? 0.016 : 0) : 0; blurPass.enabled = quality === 'high';
   $('speedfx').style.opacity = p.boost ? 1 : sp01 * 0.35;
   updateHUD(dt);
 }
@@ -640,7 +721,7 @@ function positionOf(c) { return order().indexOf(c) + 1; }
 
 function updateCamera(dt) {
   const r = R, p = r.player, cam = r.camera; const f = tmpV.set(Math.sin(p.h), 0, Math.cos(p.h));
-  let fov = 62, near = 0.15;
+  let fov = 62, near = 0.3;
   if (r.state === 'intro') {
     const a = r.introT * 0.9 + 0.5, rad = 9 - r.introT * 1.4; cam.position.set(p.x + Math.sin(p.h + a) * rad, p.y + 2.2 + r.introT * 0.5, p.z + Math.cos(p.h + a) * rad);
     cam.lookAt(p.x, p.y + 0.7, p.z); r.camPos.copy(cam.position); cam.fov = 50; cam.near = near; cam.updateProjectionMatrix(); return;
@@ -657,7 +738,7 @@ function updateCamera(dt) {
     const off = mode === 1 ? [0, 0.98, 0.3] : [0, 1.36, -0.15];
     cam.position.set(p.x + f.x * off[2], p.y + off[1], p.z + f.z * off[2]);
     tmpV2.set(p.x + f.x * 30, p.y + off[1] + (mode === 1 ? -0.1 : -0.3) - Math.tan(pitch) * 30, p.z + f.z * 30); cam.lookAt(tmpV2); cam.rotateZ(-p.roll * 0.8);
-    fov = (mode === 1 ? 72 : 66) + clamp(p.v, 0, 95) * 0.1 + (p.boost ? 5 : 0); near = 0.05; r.camPos.set(0, 0, 0);
+    fov = (mode === 1 ? 72 : 66) + clamp(p.v, 0, 95) * 0.1 + (p.boost ? 5 : 0); near = 0.06; r.camPos.set(0, 0, 0);
   } else {
     // kamera TV: pilih kamera tepi litar terdekat di depan
     const cams = r.track.tvCams; let best = r.tvIdx, bd = 1e9;
@@ -762,12 +843,12 @@ function loop() {
   fpsAcc += raw; fpsN++; if (fpsAcc > 1) { fpsAvg = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0;
     if (ST.quality === 'auto' && quality === 'high' && !window.__noAuto) { if (fpsAvg < 30) { lowT++; if (lowT >= 4) setQuality('low', true); } else lowT = 0; } }
   if (mode === 'race' && R) {
-    bloom.strength = R.def.theme === 'night' ? 0.7 : 0.4;
+    bloom.strength = R.def.theme === 'night' ? 0.7 : 0.4; bloom.threshold = 0.93;
     if (!paused && R.state !== 'done') updateRace(dt);
     else if (R.state === 'done') { R.t += dt; R.player.sync(0, R.t); updateCamera(dt); }
   } else {
     const panel = ['garage', 'upgrade'].includes(screen); const portrait = innerHeight > innerWidth;
-    bloom.strength = 0.28;
+    bloom.strength = 0.28; bloom.threshold = 0.97;
     garage.update(dt, clock.elapsedTime, panel ? (portrait ? { x: 0, y: 0.2 } : { x: 0.17, y: 0 }) : screen === 'menu' ? (portrait ? { x: 0, y: 0.18 } : { x: -0.16, y: 0 }) : { x: 0, y: 0 });
   }
   if (quality === 'high') composer.render(); else renderer.render(renderPass.scene, renderPass.camera);
@@ -809,7 +890,7 @@ async function doInstall() {
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; });
 addEventListener('appinstalled', () => toast('📲 Game dipasang ke skrin utama!'));
 $('installMenuBtn').onclick = doInstall; $('installSetBtn').onclick = doInstall;
-$('ctlBtn').onclick = () => { go('settings'); setTimeout(() => $('keyList').scrollIntoView({ block: 'center' }), 50); };
+$('ctlBtn').onclick = openCtlCard;
 // panel bunyi pantas di menu depan
 function renderSoundCard() {
   for (const [id, k] of [['qSound', 'sound'], ['qMusic', 'music']]) for (const b of $(id).querySelectorAll('button')) { b.classList.toggle('on', b.dataset.v === (ST[k] ? '1' : '0')); b.onclick = () => { ST[k] = b.dataset.v === '1'; setVolumes(ST); writeSettings(ST); sfx.click(); renderSoundCard(); }; }

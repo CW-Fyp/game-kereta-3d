@@ -5,7 +5,7 @@ import { CarModel } from './car.js';
 export class Garage {
   constructor(renderer, quality) {
     this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(0x07080c); this.scene.fog = new THREE.Fog(0x07080c, 18, 46);
-    this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200); this.yaw = 0.8; this.pitch = 0.22; this.dist = 12; this.auto = true; this.q = quality;
+    this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200); this.yaw = 0.8; this.pitch = 0.3; this.dist = 12; this.auto = true; this.q = quality;
     const S = this.scene;
     // pantulan persekitaran ringkas
     const envS = new THREE.Scene(); envS.background = new THREE.Color(0x101218);
@@ -36,8 +36,8 @@ export class Garage {
     const lt = new THREE.CanvasTexture(c); lt.colorSpace = THREE.SRGBColorSpace;
     const logo = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.56), new THREE.MeshBasicMaterial({ map: lt, transparent: true })); logo.position.set(0, 5.6, -15.5); S.add(logo); this.logo = logo;
     // lampu
-    S.add(new THREE.HemisphereLight(0x9fb4d8, 0x101014, 0.6));
-    const key = new THREE.SpotLight(0xffffff, 110, 40, 0.5, 0.55, 1.6); key.position.set(4, 11, 6); key.target.position.set(0, 0, 0); key.castShadow = quality !== 'low'; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0005; S.add(key, key.target);
+    S.add(new THREE.HemisphereLight(0xb8c8e8, 0x15151a, 1.1)); const fill = new THREE.DirectionalLight(0xffffff, 1.2); fill.position.set(-5, 8, 7); S.add(fill);
+    const key = new THREE.SpotLight(0xffffff, 170, 40, 0.5, 0.55, 1.6); key.position.set(4, 11, 6); key.target.position.set(0, 0, 0); key.castShadow = quality !== 'low'; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0005; S.add(key, key.target);
     const rim1 = new THREE.SpotLight(0xff3344, 45, 30, 0.6, 0.6, 1.5); rim1.position.set(-8, 5, -6); S.add(rim1, rim1.target);
     const rim2 = new THREE.SpotLight(0x33ccff, 45, 30, 0.6, 0.6, 1.5); rim2.position.set(8, 5, -6); S.add(rim2, rim2.target);
     this.car = null;
@@ -52,7 +52,7 @@ export class Garage {
   update(dt, t, frame) {
     if (this.auto) this.yaw += dt * 0.25;
     if (this.pop > 0) this.pop = Math.max(0, this.pop - dt);
-    const a = this.camera.aspect; const d = this.dist * (a < 1 ? 1.35 : a > 1.9 ? (innerHeight < 500 ? 1.55 : 1.3) : 1) + this.pop * 3;
+    const a = this.camera.aspect; const d = (this.dist * (a < 1 ? 1.35 : a > 1.9 ? (innerHeight < 500 ? 1.55 : 1.3) : 1) + this.pop * 3) * (frame && frame.x > 0 ? 1.2 : 1);
     const cx = frame ? frame.x : 0, cy = frame ? frame.y : 0; // anjakan kereta bila panel menutup sebahagian skrin
     this.camera.position.set(Math.sin(this.yaw) * d * Math.cos(this.pitch), 1 + Math.sin(this.pitch) * d, Math.cos(this.yaw) * d * Math.cos(this.pitch));
     this.camera.lookAt(0, 0.6, 0);

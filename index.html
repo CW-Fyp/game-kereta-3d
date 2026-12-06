@@ -104,7 +104,7 @@
   <div class="tabs" id="modeTabs"><button data-m="career">KERJAYA</button><button data-m="quick">LUMBA PANTAS</button><button data-m="tt">UJIAN MASA</button></div>
   <div id="careerBox" class="career"></div>
   <div id="trackCards" class="tracks"></div>
-  <div class="diffrow" id="diffRow"><span>KESUKARAN</span><div class="seg" id="diffSeg"></div></div>
+  <div class="diffrow" id="diffRow"><span>TAHAP PEMANDU</span><div class="levels" id="diffSeg"></div></div>
   <button class="cta big" id="startRace">MULA LUMBA ▶</button>
 </section>
 
@@ -131,9 +131,10 @@
     <h4 class="sethead">🎮 KAWALAN</h4>
     <label>Butang kawalan atas skrin<div class="seg" id="sTouch"><button data-v="auto">AUTO</button><button data-v="on">ON</button><button data-v="off">OFF</button></div></label>
     <p class="hint">AUTO = butang keluar di phone/tablet, sorok di desktop (guna papan kekunci). Di phone, main secara landskap untuk paparan terbaik.</p>
-    <label>Stereng (telefon)<div class="seg" id="sSteer"><button data-v="buttons">BUTANG ◀ ▶</button><button data-v="joystick">JOYSTICK</button></div></label>
-    <label>Gas automatik<div class="seg" id="sAuto"><button data-v="1">ON</button><button data-v="0">OFF</button></div></label>
-    <label>Bantuan brek & stereng<div class="seg" id="sAssist"><button data-v="1">ON</button><button data-v="0">OFF</button></div></label>
+    <label>Cara stereng (telefon)<div class="seg" id="sSteer"><button data-v="buttons">◀ ▶ ANAK PANAH</button><button data-v="wheel">🛞 STERENG</button><button data-v="gyro">📱 GYRO</button><button data-v="joystick">🕹 JOYSTICK</button></div></label>
+    <label>Stereng di sebelah<div class="seg" id="sSide"><button data-v="left">KIRI</button><button data-v="right">KANAN</button></div></label>
+    <label>Gas<div class="seg" id="sAuto"><button data-v="1">AUTO</button><button data-v="0">MANUAL (TEKAN)</button></div></label>
+    <label>Gyro terbalik<div class="seg" id="sGyroInv"><button data-v="0">BIASA</button><button data-v="1">TERBALIK</button></div></label>
     <label>Kamera mula<div class="seg" id="sCam"><button data-v="0">BELAKANG</button><button data-v="1">KOKPIT</button><button data-v="2">T-CAM</button><button data-v="3">TV</button></div></label>
     <label>Gegaran kamera<div class="seg" id="sShake"><button data-v="1">ON</button><button data-v="0">OFF</button></div></label>
     <label>Kepekaan stereng <input type="range" id="sSens" min="0.6" max="1.5" step="0.05"></label>
@@ -166,7 +167,7 @@
   <ol id="tower" class="tower"></ol>
   <div class="h-tr">
     <canvas id="minimap" width="220" height="220"></canvas>
-    <div class="hbtns"><button class="round" id="camBtn" aria-label="Kamera">🎥</button><button class="round" id="pauseBtn" aria-label="Jeda">❚❚</button></div>
+    <div class="hbtns"><button class="round" id="camBtn" aria-label="Kamera">🎥</button><button class="round" id="pauseBtn" aria-label="Jeda">❚❚</button><button class="round" id="tReset" aria-label="Letak semula">↺</button></div>
   </div>
   <div class="speedo" id="speedo">
     <svg viewBox="0 0 200 120"><path class="arc-bg" d="M20 105 A82 82 0 0 1 180 105"/><path id="rpmArc" class="arc" d="M20 105 A82 82 0 0 1 180 105"/></svg>
@@ -180,17 +181,17 @@
   <div id="toast2" class="toast2"></div>
   <!-- kawalan sentuh -->
   <div id="touch" class="hidden">
-    <div class="t-left" id="tLeft">
-      <button class="tb steer" id="tL">◀</button><button class="tb steer" id="tR">▶</button>
+    <div class="zone zsteer" id="tLeft">
+      <div class="arrows" id="tArrows"><button class="tb steer" id="tL">◀</button><button class="tb steer" id="tR">▶</button></div>
       <div class="joy hidden" id="joy"><div class="knob" id="knob"></div></div>
+      <div class="wheel hidden" id="wheel"><svg viewBox="-100 -100 200 200"><circle r="86" fill="none" stroke="#1c1f27" stroke-width="22"/><circle r="86" fill="none" stroke="#ffffff55" stroke-width="2"/><path d="M-80 8 L-28 18 L28 18 L80 8 M0 22 L0 78" stroke="#1c1f27" stroke-width="20" fill="none" stroke-linecap="round"/><circle r="26" fill="#ff1e38"/><text y="7" text-anchor="middle" font-size="18" font-weight="900" fill="#fff" font-style="italic">AF</text><rect x="-6" y="-104" width="12" height="20" rx="3" fill="#ffc531"/></svg></div>
+      <div class="gyrobox hidden" id="gyroBox"><div class="gyroind"><i id="gyroDot"></i></div><button class="tb mini2" id="gyroCal">⟲ TENGAH</button></div>
     </div>
-    <div class="t-right">
-      <button class="tb small" id="tDrift">DRIFT</button>
-      <button class="tb small ers" id="tErs">⚡ERS</button>
+    <div class="zone zpedal">
+      <div class="pcol"><button class="tb small ers" id="tErs">⚡ERS</button><button class="tb small" id="tDrift">DRIFT</button></div>
       <button class="tb brake" id="tBrake">BREK</button>
       <button class="tb gas" id="tGas">GAS</button>
     </div>
-    <button class="tb mini" id="tReset">↺</button>
   </div>
 </div>
 
@@ -237,6 +238,18 @@
     <label>Enjin & kesan <input type="range" id="qSfxVol" min="0" max="1" step="0.05"></label>
   </div>
   <button class="cta" id="soundOk">SELESAI</button>
+</div></div>
+<div id="ctlCard" class="overlay hidden"><div class="card wide">
+  <h2>🎮 KAWALAN & GRAFIK</h2>
+  <div class="setlist">
+    <label>Cara stereng<div class="seg" id="cSteer"><button data-v="buttons">◀ ▶ ANAK PANAH</button><button data-v="wheel">🛞 STERENG</button><button data-v="gyro">📱 GYRO</button><button data-v="joystick">🕹 JOYSTICK</button></div></label>
+    <label>Stereng di sebelah<div class="seg" id="cSide"><button data-v="left">KIRI</button><button data-v="right">KANAN</button></div></label>
+    <label>Gas<div class="seg" id="cAuto"><button data-v="1">AUTO</button><button data-v="0">MANUAL (TEKAN)</button></div></label>
+    <label>Butang atas skrin<div class="seg" id="cTouch"><button data-v="auto">AUTO</button><button data-v="on">ON</button><button data-v="off">OFF</button></div></label>
+    <label>Grafik<div class="seg" id="cQual"><button data-v="auto">AUTO</button><button data-v="high">TINGGI ✨</button><button data-v="low">RENDAH ⚡</button></div></label>
+    <p class="hint" id="cHint"></p>
+  </div>
+  <div class="res-btns"><button class="sec" id="cKeys">⌨️ KEKUNCI PC</button><button class="cta" id="cOk">SELESAI</button></div>
 </div></div>
 <div id="infoCard" class="overlay hidden"><div class="card"><h2 id="iTitle"></h2><div id="iBody" class="infobody"></div><button class="cta" id="iOk">OK</button></div></div>
 <div id="modal" class="overlay hidden"><div class="card"><h2 id="mTitle"></h2><p id="mText"></p><div class="res-btns"><button class="sec" id="mNo">BATAL</button><button class="cta" id="mYes">YA</button></div></div></div>

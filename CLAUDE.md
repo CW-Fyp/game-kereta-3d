@@ -52,6 +52,6 @@ icons/                Ikon PWA 192/512/maskable
 ## Isu tertunggak / idea
 - Ujian prestasi hanya pada SwiftShader (perisian) — perlu cuba pada phone sebenar; auto-grafik akan turunkan jika berat.
 - Muzik hanya di menu (bukan semasa lumba). Tiada pit stop / tayar haus / cuaca hujan.
-- GitHub Pages belum hidup (perlu tindakan pengguna, lihat di atas).
+- (Selesai 2026-12-06) Repo dijadikan Public & GitHub Pages hidup: https://cw-fyp.github.io/game-kereta-3d/ — disahkan index, js, vendor, manifest dimuatkan (versi terkini).
 - AI tidak boleh terbabas/rosak (kinematik atas spline).
 - Idea masa depan (dari pengguna, DITANGGUH): watak keluar dari kereta, mod open world.

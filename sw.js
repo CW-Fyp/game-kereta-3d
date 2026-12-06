@@ -1,5 +1,5 @@
 // Service worker: simpan semua fail supaya game boleh dimain offline selepas dipasang.
-const CACHE = 'apex-formula-v3';
+const CACHE = 'apex-formula-v3-1';
 const FILES = ['./', './index.html', './style.css', './manifest.webmanifest',
   './js/main.js', './js/data.js', './js/save.js', './js/track.js', './js/car.js', './js/fx.js', './js/garage.js', './js/audio.js',
   './vendor/three.module.min.js', './vendor/addons/postprocessing/EffectComposer.js', './vendor/addons/postprocessing/RenderPass.js', './vendor/addons/postprocessing/UnrealBloomPass.js',

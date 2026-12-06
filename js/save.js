@@ -39,7 +39,7 @@ export const writeSave = (s) => store(SAVE_KEY, s);
 // kekunci lalai papan kekunci (2 slot setiap tindakan)
 export const DEFAULT_KEYS = { gas: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], boost: ['ShiftLeft', 'KeyE'], drift: ['Space', ''], cam: ['KeyC', ''], reset: ['KeyR', ''], pause: ['Escape', 'KeyP'] };
 export const loadSettings = () => {
-  const st = Object.assign({ quality: 'auto', sound: true, music: true, musicVol: 0.6, sfxVol: 0.85, touchCtl: 'auto', steer: 'buttons', side: 'left', gyroInv: false, autoGas: false, cam: 0, sens: 1, shake: true, ghost: true }, load(SET_KEY) || {});
+  const st = Object.assign({ quality: 'auto', sound: true, music: true, musicVol: 0.6, sfxVol: 0.85, touchCtl: 'auto', steer: 'buttons', side: 'left', gyroInv: false, autoLand: true, autoGas: false, cam: 0, sens: 1, shake: true, ghost: true }, load(SET_KEY) || {});
   st.keys = Object.assign(JSON.parse(JSON.stringify(DEFAULT_KEYS)), st.keys || {});
   return st;
 };

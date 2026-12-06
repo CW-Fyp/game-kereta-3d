@@ -63,8 +63,26 @@ let garage = null;
 let mode = 'menu', screen = 'menu', paused = false;
 let R = null; // keadaan perlumbaan
 
+// ---------- LANDSKAP AUTOMATIK (semasa lumba) ----------
+let forced = false; // true = paparan diputar 90° dengan CSS (iPhone tidak benarkan kunci orientasi)
+const gameW = () => (forced ? innerHeight : innerWidth), gameH = () => (forced ? innerWidth : innerHeight);
+function updateOrient() {
+  const want = mode === 'race' && ST.autoLand && isTouch && innerHeight > innerWidth;
+  document.documentElement.style.setProperty('--gw', innerWidth + 'px'); document.documentElement.style.setProperty('--gh', innerHeight + 'px');
+  if (want !== forced) { forced = want; document.documentElement.classList.toggle('forceland', forced); }
+}
+async function lockLandscape() { // Android/Chrome: skrin penuh + kunci landskap (perlu ketikan pengguna)
+  if (!ST.autoLand || !isTouch) return;
+  try { if (!document.fullscreenElement && document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch (e) { }
+  try { await screen.orientation.lock('landscape'); } catch (e) { }
+  setTimeout(resize, 300);
+}
+function unlockOrient() { try { screen.orientation.unlock(); } catch (e) { } try { if (document.fullscreenElement && !standalone()) document.exitFullscreen(); } catch (e) { } }
+// vektor penunjuk relatif ke tengah elemen, dalam koordinat game (ambil kira putaran)
+function ptrVec(e, el) { const r = el.getBoundingClientRect(); let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2); if (forced) [dx, dy] = [dy, -dx]; return [dx, dy, r.width]; }
+
 function resize() {
-  const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h);
+  updateOrient(); const w = gameW(), h = gameH(); renderer.setSize(w, h, false); composer.setSize(w, h);
   bloom.resolution.set(w / 2, h / 2);
   garage?.resize(w, h);
   if (R) { R.camera.aspect = w / h; R.camera.updateProjectionMatrix(); }
@@ -261,6 +279,7 @@ function renderSettings() {
   seg('sSide', ST.side, (v) => (ST.side = v));
   seg('sAuto', ST.autoGas ? 1 : 0, (v) => (ST.autoGas = v === '1'));
   seg('sGyroInv', ST.gyroInv ? 1 : 0, (v) => (ST.gyroInv = v === '1'));
+  seg('sLand', ST.autoLand ? 1 : 0, (v) => (ST.autoLand = v === '1'));
   seg('sCam', ST.cam, (v) => (ST.cam = +v));
   seg('sShake', ST.shake ? 1 : 0, (v) => (ST.shake = v === '1'));
   $('sSens').value = ST.sens; $('sSens').oninput = () => { ST.sens = +$('sSens').value; writeSettings(ST); };
@@ -352,7 +371,7 @@ bindHold('tL', 'l'); bindHold('tR', 'r'); bindHold('tGas', 'gas'); bindHold('tBr
 $('tReset').onclick = () => R?.player.reset();
 (() => { // joystick
   const joy = $('joy'), knob = $('knob'); let id = null;
-  const mv = (e) => { const r = joy.getBoundingClientRect(); const dx = clamp((e.clientX - r.left - r.width / 2) / (r.width / 2), -1, 1); touchSt.joy = Math.abs(dx) < 0.08 ? 0 : dx; knob.style.transform = `translateX(${dx * r.width * 0.32}px)`; };
+  const mv = (e) => { const [vx, , rw] = ptrVec(e, joy); const dx = clamp(vx / (rw / 2), -1, 1); const r = { width: rw }; touchSt.joy = Math.abs(dx) < 0.08 ? 0 : dx; knob.style.transform = `translateX(${dx * r.width * 0.32}px)`; };
   joy.addEventListener('pointerdown', (e) => { id = e.pointerId; joy.setPointerCapture(id); mv(e); });
   joy.addEventListener('pointermove', (e) => { if (e.pointerId === id) mv(e); });
   const end = () => { id = null; touchSt.joy = 0; knob.style.transform = ''; };
@@ -403,7 +422,7 @@ function racingLine(track, prof, vmax, mode) {
 let wheelId = null, wheelRot = 0, wheelA0 = 0, wheelBase = 0; touchSt.wheel = 0; touchSt.gyro = 0;
 (() => {
   const w = $('wheel');
-  const ang = (e) => { const r = w.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI; };
+  const ang = (e) => { const [dx, dy] = ptrVec(e, w); return Math.atan2(dy, dx) * 180 / Math.PI; };
   w.addEventListener('pointerdown', (e) => { e.preventDefault(); wheelId = e.pointerId; try { w.setPointerCapture(wheelId); } catch (er) { } wheelA0 = ang(e); wheelBase = wheelRot; unlockAudio(); });
   w.addEventListener('pointermove', (e) => { if (e.pointerId !== wheelId) return; let d = ang(e) - wheelA0; d = ((d + 540) % 360) - 180; wheelRot = clamp(wheelBase + d, -150, 150); });
   const end = () => { wheelId = null; }; w.addEventListener('pointerup', end); w.addEventListener('pointercancel', end); w.addEventListener('lostpointercapture', end);
@@ -415,7 +434,7 @@ function wheelTick() {
 const gyro = { v: 0, zero: 0, ok: false, on: false };
 function onMotion(e) {
   const g = e.accelerationIncludingGravity; if (!g || g.x == null) return;
-  const ang = (screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0;
+  const ang = forced ? 90 : ((screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0);
   let t = ang === 90 ? -g.y : (ang === -90 || ang === 270) ? g.y : g.x; t /= 9.81; if (isIOS) t = -t;
   gyro.v = gyro.v * 0.6 + t * 0.4; gyro.ok = true;
 }
@@ -447,6 +466,7 @@ function renderCtlCard() {
   sg('cAuto', ST.autoGas ? 1 : 0, (v) => (ST.autoGas = v === '1'));
   sg('cTouch', ST.touchCtl, (v) => { ST.touchCtl = v; if (R) { $('touch').classList.toggle('hidden', !touchOn()); document.body.classList.toggle('touchui', touchOn()); } });
   sg('cQual', ST.quality, (v) => { ST.quality = v; setQuality(resolveQ()); });
+  sg('cLand', ST.autoLand ? 1 : 0, (v) => { ST.autoLand = v === '1'; resize(); });
   const tips = { buttons: 'Tekan ◀ ▶ untuk belok.', wheel: 'Pusing stereng dengan ibu jari — lepas, ia kembali ke tengah.', gyro: 'Condongkan phone macam stereng. Tekan ⟲ TENGAH untuk set kedudukan lurus.', joystick: 'Leret joystick ke kiri/kanan.' };
   $('cHint').textContent = tips[ST.steer] + (ST.autoGas ? ' Gas automatik: kereta pecut sendiri, tekan BREK untuk perlahan.' : ' Gas manual: tekan GAS untuk pecut.');
 }
@@ -496,7 +516,7 @@ function aiStatsFor(drvCar, trackIdx, season) {
   const st = {}; for (const k in base) st[k] = Math.min(110, lvl + (base[k] - 65) * 0.25); return st;
 }
 async function startRace(cfg) {
-  mode = 'race'; paused = false; musicStop(); hideAllUI(); $('msg').classList.remove('show'); $('toast2').innerHTML = ''; $('wrongWay').classList.add('hidden'); $('lights').classList.add('hidden'); $('loading').classList.remove('hidden'); setLoad(5, 'Menyediakan litar…', TRACKS[cfg.track].desc);
+  lockLandscape(); mode = 'race'; paused = false; musicStop(); hideAllUI(); $('msg').classList.remove('show'); $('toast2').innerHTML = ''; $('wrongWay').classList.add('hidden'); $('lights').classList.add('hidden'); $('loading').classList.remove('hidden'); setLoad(5, 'Menyediakan litar…', TRACKS[cfg.track].desc);
   await sleep(40);
   if (R) disposeRace();
   const def = TRACKS[cfg.track], theme = THEMES[def.theme], diff = DIFFS[cfg.diff];
@@ -534,7 +554,7 @@ async function startRace(cfg) {
     const gp = track.gridPos(sl); const dist = -(10 + sl * 8.5);
     c.place(gp, dist); c.slot = sl; c.lapsDone = 0; c.lapStart = 0; c.best = Infinity; c.finished = false; c.finishT = 0; c.lapTimes = [];
   }
-  const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 2800);
+  const camera = new THREE.PerspectiveCamera(62, gameW() / gameH(), 0.3, 2800);
   const prof = aiProfile(track, player.p); player.line = prof.line; const lineMesh = racingLine(track, prof, player.p.vmax, diff.line); if (lineMesh) scene.add(lineMesh);
   const smoke = new Particles(scene, quality === 'high' ? 260 : 120, false), sparks = new Particles(scene, 120, true), skids = new Skids(scene, quality === 'high' ? 1600 : 700);
   R = { cfg, def, diff, scene, track, sky, envRT, sun, hemi, carLight, player, cars, ais, camera, smoke, sparks, skids, state: 'intro', t: 0, time: 0, introT: 0, lightN: 0, lightT: 0,
@@ -551,7 +571,7 @@ async function startRace(cfg) {
   $('hGhost').classList.add('hidden');
   $('hPosOf').textContent = '/' + cars.length; $('tower').classList.toggle('hidden', cfg.mode === 'tt');
   engineStart();
-  if (isTouch && innerHeight > innerWidth && !sessionStorage.rotHint) { $('rotate').classList.remove('hidden'); sessionStorage.rotHint = 1; setTimeout(() => $('rotate').classList.add('hidden'), 4500); }
+  if (!ST.autoLand && isTouch && innerHeight > innerWidth && !sessionStorage.rotHint) { $('rotate').classList.remove('hidden'); sessionStorage.rotHint = 1; setTimeout(() => $('rotate').classList.add('hidden'), 4500); }
   if (!S.tutorial) { showTutorial(true); } else R.introT = 0;
 }
 function disposeRace() {
@@ -580,7 +600,7 @@ $('pSoundBtn').onclick = () => { ST.sound = !ST.sound; setVolumes(ST); writeSett
 $('pQualBtn').onclick = () => { ST.quality = { auto: 'high', high: 'low', low: 'auto' }[ST.quality]; writeSettings(ST); setQuality(resolveQ()); togglePause(true); };
 $('pHelpBtn').onclick = openCtlCard;
 document.addEventListener('visibilitychange', () => { if (document.hidden && R && R.state !== 'done' && mode === 'race') togglePause(true); });
-function quitToMenu() { if (R) disposeRace(); mode = 'menu'; paused = false; hideAllUI(); renderPass.scene = garage.scene; renderPass.camera = garage.camera; renderer.toneMappingExposure = 1; blurPass.enabled = false; $('speedfx').style.opacity = 0; go('menu'); }
+function quitToMenu() { if (R) disposeRace(); mode = 'menu'; unlockOrient(); paused = false; hideAllUI(); renderPass.scene = garage.scene; renderPass.camera = garage.camera; renderer.toneMappingExposure = 1; blurPass.enabled = false; $('speedfx').style.opacity = 0; resize(); go('menu'); }
 
 function showTutorial(beforeRace) {
   $('tutBody').innerHTML = (touchOn() ? `

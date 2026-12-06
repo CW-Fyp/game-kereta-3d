@@ -222,18 +222,28 @@ h2, h3, h4 { margin: 0; font-style: italic; font-weight: 900; letter-spacing: .0
 
 /* ===== Potret / skrin kecil ===== */
 @media (orientation: portrait) {
-  #menu { justify-content: flex-end; background: linear-gradient(0deg, #07080cf2 0%, #07080cd0 55%, #07080c00 80%); }
-  .menu-grid { grid-template-columns: repeat(3, 1fr); gap: 7px; }
-  .mbtn { min-height: 62px; padding: 8px 10px; } .mbtn b { font-size: 12px; } .mbtn span { font-size: 17px; } .mbtn.hero b { font-size: 20px; }
-  .panel-right { align-items: flex-end; } .panel { width: 100%; max-height: 58%; }
-  .tower { display: none; }
-  .h-tl { top: calc(64px + var(--sat)); } .posbox b { font-size: 26px; } .lapbox b { font-size: 18px; }
-  #minimap { width: 104px; height: 104px; }
-  .h-tc { top: calc(10px + var(--sat)); left: calc(12px + var(--sal)); transform: none; text-align: left; } .timer { font-size: 17px; }
-  body.touchui .speedo { bottom: calc(196px + var(--sab)); } .speedo { transform: translateX(-50%) scale(.8); transform-origin: 50% 100%; }
-  .res-table th:nth-child(3), .res-table td:nth-child(3) { display: none; }
-  .tut-grid { grid-template-columns: 1fr; }
-  .tb-title { font-size: 16px; } .pill { padding: 5px 9px; font-size: 13px; } .xpbar { width: 34px; }
+  html:not(.forceland) #menu { justify-content: flex-end; background: linear-gradient(0deg, #07080cf2 0%, #07080cd0 55%, #07080c00 80%); }
+  html:not(.forceland) .menu-grid { grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  html:not(.forceland) .mbtn { min-height: 62px; padding: 8px 10px; }
+  html:not(.forceland) .mbtn b { font-size: 12px; }
+  html:not(.forceland) .mbtn span { font-size: 17px; }
+  html:not(.forceland) .mbtn.hero b { font-size: 20px; }
+  html:not(.forceland) .panel-right { align-items: flex-end; }
+  html:not(.forceland) .panel { width: 100%; max-height: 58%; }
+  html:not(.forceland) .tower { display: none; }
+  html:not(.forceland) .h-tl { top: calc(64px + var(--sat)); }
+  html:not(.forceland) .posbox b { font-size: 26px; }
+  html:not(.forceland) .lapbox b { font-size: 18px; }
+  html:not(.forceland) #minimap { width: 104px; height: 104px; }
+  html:not(.forceland) .h-tc { top: calc(10px + var(--sat)); left: calc(12px + var(--sal)); transform: none; text-align: left; }
+  html:not(.forceland) .timer { font-size: 17px; }
+  html:not(.forceland) body.touchui .speedo { bottom: calc(196px + var(--sab)); }
+  html:not(.forceland) .speedo { transform: translateX(-50%) scale(.8); transform-origin: 50% 100%; }
+  html:not(.forceland) .res-table th:nth-child(3),html:not(.forceland) .res-table td:nth-child(3) { display: none; }
+  html:not(.forceland) .tut-grid { grid-template-columns: 1fr; }
+  html:not(.forceland) .tb-title { font-size: 16px; }
+  html:not(.forceland) .pill { padding: 5px 9px; font-size: 13px; }
+  html:not(.forceland) .xpbar { width: 34px; }
 }
 @media (max-height: 460px) and (orientation: landscape) {
   .menu-grid { grid-template-columns: repeat(5, minmax(90px, 140px)); gap: 6px; } .mbtn.hero { grid-column: span 2; } .mbtn { min-height: 54px; padding: 7px 10px; } .mbtn b { font-size: 12px; } .mbtn.hero b { font-size: 17px; }
@@ -259,7 +269,9 @@ h2, h3, h4 { margin: 0; font-style: italic; font-weight: 900; letter-spacing: .0
 .ghostd { margin-top: 4px; font-size: 13px; font-weight: 900; font-variant-numeric: tabular-nums; text-shadow: 0 1px 4px #000; }
 .infobody { font-size: 14px; color: #cfd5e0; line-height: 1.5; } .infobody ol { padding-left: 20px; margin: 6px 0; } .infobody b { color: #fff; }
 .infobody code { background: #ffffff14; padding: 1px 5px; border-radius: 4px; word-break: break-all; }
-@media (orientation: portrait) { .menu-links .chip { font-size: 12px; padding: 7px 10px; } }
+@media (orientation: portrait) {
+  html:not(.forceland) .menu-links .chip { font-size: 12px; padding: 7px 10px; }
+}
 @media (max-height: 460px) and (orientation: landscape) { .menu-links .chip { padding: 5px 10px; font-size: 12px; } }
 
 /* v3: kawalan sentuh berzon (boleh tukar kiri/kanan), stereng, gyro */
@@ -287,14 +299,51 @@ body.ctl-right .zsteer { left: auto; right: calc(16px + var(--sar)); } body.ctl-
 .diffrow { flex-direction: column; }
 .best { font-size: 12px; background: #0a0c12b0; padding: 2px 8px; border-radius: 6px; display: inline-block; }
 @media (orientation: portrait) {
-  .steer { width: 82px; height: 82px; } .gas { width: 90px; height: 112px; } .brake { width: 78px; height: 78px; } .tb.small { width: 70px; height: 44px; font-size: 12px; }
-  .wheel { width: 150px; height: 150px; } .joy { width: 140px; height: 140px; } .zone { gap: 8px; }
-  .zpedal { flex-wrap: wrap-reverse; justify-content: flex-end; max-width: 200px; } .zpedal .pcol { flex-direction: row; order: -1; }
-  body.ctl-right .zpedal .pcol { order: 3; }
-  .lvl { width: 100%; }
+  html:not(.forceland) .steer { width: 82px; height: 82px; }
+  html:not(.forceland) .gas { width: 90px; height: 112px; }
+  html:not(.forceland) .brake { width: 78px; height: 78px; }
+  html:not(.forceland) .tb.small { width: 70px; height: 44px; font-size: 12px; }
+  html:not(.forceland) .wheel { width: 150px; height: 150px; }
+  html:not(.forceland) .joy { width: 140px; height: 140px; }
+  html:not(.forceland) .zone { gap: 8px; }
+  html:not(.forceland) .zpedal { flex-wrap: wrap-reverse; justify-content: flex-end; max-width: 200px; }
+  html:not(.forceland) .zpedal .pcol { flex-direction: row; order: -1; }
+  html:not(.forceland) body.ctl-right .zpedal .pcol { order: 3; }
+  html:not(.forceland) .lvl { width: 100%; }
 }
 @media (max-height: 460px) and (orientation: landscape) {
   .steer { width: 82px; height: 82px; } .gas { width: 92px; height: 108px; } .brake { width: 80px; height: 80px; } .tb.small { width: 70px; height: 42px; }
   .wheel { width: 150px; height: 150px; } .joy { width: 140px; height: 140px; }
 }
 body.ctl-right .toast2 { right: auto; left: calc(14px + var(--sal)); text-align: left; top: 52%; }
+
+/* v3.1: landskap automatik semasa lumba (iPhone: putar paparan; Android: kunci orientasi) */
+html.forceland body { position: fixed; top: 0; left: var(--gw, 100vw); width: var(--gh, 100vh); height: var(--gw, 100vw); transform-origin: 0 0; transform: rotate(90deg); overflow: hidden; }
+html.forceland canvas#game { width: 100% !important; height: 100% !important; }
+
+html.forceland .menu-grid { grid-template-columns: repeat(5, minmax(90px, 140px)); gap: 6px; }
+html.forceland .mbtn.hero { grid-column: span 2; }
+html.forceland .mbtn { min-height: 54px; padding: 7px 10px; }
+html.forceland .mbtn b { font-size: 12px; }
+html.forceland .mbtn.hero b { font-size: 17px; }
+html.forceland #menu { gap: 10px; }
+html.forceland .brand .b1,html.forceland .brand .b2 { font-size: 34px; }
+html.forceland .tower { top: calc(58px + var(--sat)); font-size: 10px; width: 124px; }
+html.forceland .tower li { padding: 2px 6px; }
+html.forceland #minimap { width: 100px; height: 100px; }
+html.forceland .speedo { transform: translateX(-50%) scale(.78); transform-origin: 50% 100%; }
+html.forceland .screen { padding-top: calc(60px + var(--sat)); }
+html.forceland .panel { padding: 12px; }
+html.forceland .stat { font-size: 11px; }
+html.forceland .stats { gap: 4px; }
+html.forceland .card { padding: 14px; gap: 8px; }
+html.forceland .res-pos { font-size: 44px; }
+html.forceland .res-table { font-size: 11px; }
+html.forceland .res-table td { padding: 2px 6px; }
+html.forceland .menu-links .chip { padding: 5px 10px; font-size: 12px; }
+html.forceland .steer { width: 82px; height: 82px; }
+html.forceland .gas { width: 92px; height: 108px; }
+html.forceland .brake { width: 80px; height: 80px; }
+html.forceland .tb.small { width: 70px; height: 42px; }
+html.forceland .wheel { width: 150px; height: 150px; }
+html.forceland .joy { width: 140px; height: 140px; }

@@ -248,7 +248,7 @@ function seg(id, val, set) {
   const el = $(id); for (const b of el.querySelectorAll('button')) { b.classList.toggle('on', b.dataset.v === String(val)); b.onclick = () => { set(b.dataset.v); writeSettings(ST); sfx.click(); renderSettings(); }; }
 }
 function renderSettings() {
-  $('sName').value = S.name; $('sName').onchange = () => { S.name = ($('sName').value || 'PEMAIN').toUpperCase().slice(0, 12); persist(); };
+  $('sName').value = S.name; $('sName').onchange = () => { S.name = ($('sName').value.toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim() || 'PEMAIN').slice(0, 12); $('sName').value = S.name; persist(); };
   seg('sQual', ST.quality, (v) => { ST.quality = v; setQuality(resolveQ()); });
   seg('sSound', ST.sound ? 1 : 0, (v) => { ST.sound = v === '1'; setVolumes(ST); });
   seg('sMusic', ST.music ? 1 : 0, (v) => { ST.music = v === '1'; setVolumes(ST); });

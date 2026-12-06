@@ -47,6 +47,8 @@ icons/                Ikon PWA 192/512/maskable
 - **v2 (2026-12-06):** muzik menu + panel "Bunyi & Muzik" di menu depan (ON/OFF + kelantangan muzik & enjin/kesan, juga dalam Tetapan); butang kawalan atas skrin AUTO/ON/OFF; menu kekunci papan kekunci boleh ditukar (Tetapan → Kekunci, tutorial ikut kekunci semasa); butang "📲 Pasang di phone" (menu & Tetapan) dengan arahan; kereta ghost Ujian Masa + beza masa di HUD + padam ghost; cache SW v2.
   Ujian: PC + phone landskap/potret — tiada ralat; kekunci baharu (I sebagai gas) memandu kereta & disimpan; ghost disimpan selepas pusingan terbang & dimain semula; butang sentuh OFF menyorok kawalan. Pembetulan: speedometer potret terangkat walaupun butang sentuh OFF → hanya bila butang sentuh aktif (`body.touchui`).
 
+- **Semakan keselamatan (2026-12-06, sebelum repo dijadikan public):** tiada API key/token/kata laluan, tiada e-mel/nombor telefon/alamat/nama syarikat dalam kod atau sejarah git (kecuali folder vendor = Three.js rasmi, lesen MIT). Pengarang commit = Claude <noreply@anthropic.com>. Game tidak menghantar data ke mana-mana (tiada fetch/XHR/WebSocket/analitik); semua simpanan dalam localStorage peranti pemain. Tiada .htaccess/PHP/.env (laman statik). Pengerasan: nama pemandu ditapis kepada A-Z, 0-9, ruang (elak suntikan HTML melalui innerHTML).
+
 ## Isu tertunggak / idea
 - Ujian prestasi hanya pada SwiftShader (perisian) — perlu cuba pada phone sebenar; auto-grafik akan turunkan jika berat.
 - Muzik hanya di menu (bukan semasa lumba). Tiada pit stop / tayar haus / cuaca hujan.

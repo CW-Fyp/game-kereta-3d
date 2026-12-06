@@ -32,6 +32,7 @@ export function loadSave() {
   for (const c of CARS) if (!s.cars[c.id]) s.cars[c.id] = freshCar();
   for (const k in base.stats) if (s.stats[k] === undefined) s.stats[k] = 0;
   for (const u of UPGRADES) { if (s.parts[u.id] === undefined) s.parts[u.id] = 0; for (const c of CARS) if (s.cars[c.id].up[u.id] === undefined) s.cars[c.id].up[u.id] = 0; }
+  s.name = (String(s.name || '').toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim() || 'PEMAIN').slice(0, 12); // nama selamat untuk dipapar
   return s;
 }
 export const writeSave = (s) => store(SAVE_KEY, s);

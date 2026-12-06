@@ -45,8 +45,12 @@
     <button class="mbtn" data-go="missions"><span>🎯</span><b>MISI</b><i class="badge" id="msBadge"></i></button>
     <button class="mbtn" data-go="settings"><span>⚙️</span><b>TETAPAN</b></button>
   </div>
-  <button class="link" id="tutBtn">❓ Cara bermain</button>
-  <div class="install hidden" id="installBox">📲 <button id="installBtn">Pasang ke skrin utama</button></div>
+  <div class="menu-links">
+    <button class="chip" id="soundBtn">🔊 Bunyi & Muzik</button>
+    <button class="chip" id="ctlBtn">🎮 Kawalan</button>
+    <button class="chip" id="installMenuBtn">📲 Pasang di phone</button>
+    <button class="chip" id="tutBtn">❓ Cara bermain</button>
+  </div>
 </section>
 
 <!-- ===== GARAJ ===== -->
@@ -119,13 +123,30 @@
   <div class="setlist">
     <label>Nama pemandu<input id="sName" maxlength="12"></label>
     <label>Grafik<div class="seg" id="sQual"><button data-v="auto">AUTO</button><button data-v="high">TINGGI</button><button data-v="low">RENDAH</button></div></label>
-    <label>Bunyi<div class="seg" id="sSound"><button data-v="1">ON</button><button data-v="0">OFF</button></div></label>
+    <h4 class="sethead">🔊 BUNYI & MUZIK</h4>
+    <label>Semua bunyi<div class="seg" id="sSound"><button data-v="1">ON</button><button data-v="0">OFF</button></div></label>
+    <label>Muzik menu<div class="seg" id="sMusic"><button data-v="1">ON</button><button data-v="0">OFF</button></div></label>
+    <label>Kelantangan muzik <input type="range" id="sMusVol" min="0" max="1" step="0.05"></label>
+    <label>Kelantangan enjin & kesan <input type="range" id="sSfxVol" min="0" max="1" step="0.05"></label>
+    <h4 class="sethead">🎮 KAWALAN</h4>
+    <label>Butang kawalan atas skrin<div class="seg" id="sTouch"><button data-v="auto">AUTO</button><button data-v="on">ON</button><button data-v="off">OFF</button></div></label>
+    <p class="hint">AUTO = butang keluar di phone/tablet, sorok di desktop (guna papan kekunci). Di phone, main secara landskap untuk paparan terbaik.</p>
     <label>Stereng (telefon)<div class="seg" id="sSteer"><button data-v="buttons">BUTANG ◀ ▶</button><button data-v="joystick">JOYSTICK</button></div></label>
     <label>Gas automatik<div class="seg" id="sAuto"><button data-v="1">ON</button><button data-v="0">OFF</button></div></label>
     <label>Bantuan brek & stereng<div class="seg" id="sAssist"><button data-v="1">ON</button><button data-v="0">OFF</button></div></label>
     <label>Kamera mula<div class="seg" id="sCam"><button data-v="0">BELAKANG</button><button data-v="1">KOKPIT</button><button data-v="2">T-CAM</button><button data-v="3">TV</button></div></label>
     <label>Gegaran kamera<div class="seg" id="sShake"><button data-v="1">ON</button><button data-v="0">OFF</button></div></label>
     <label>Kepekaan stereng <input type="range" id="sSens" min="0.6" max="1.5" step="0.05"></label>
+    <h4 class="sethead">⌨️ KEKUNCI PAPAN KEKUNCI <small>ketik kekunci untuk tukar</small></h4>
+    <div id="keyList" class="keylist"></div>
+    <button class="sec" id="keyReset">Set semula kekunci asal</button>
+    <h4 class="sethead">⏱ UJIAN MASA</h4>
+    <label>Kereta ghost (pusingan terbaik anda)<div class="seg" id="sGhost"><button data-v="1">ON</button><button data-v="0">OFF</button></div></label>
+    <button class="sec" id="ghostClear">Padam semua ghost</button>
+    <h4 class="sethead">📲 PASANG DI PHONE</h4>
+    <button class="cta" id="installSetBtn">📲 PASANG GAME KE SKRIN UTAMA</button>
+    <p class="hint" id="installNote"></p>
+    <h4 class="sethead">LAIN-LAIN</h4>
     <div class="fps" id="sInfo"></div>
     <button class="danger" id="resetBtn">Padam semua progres</button>
   </div>
@@ -140,6 +161,7 @@
   <div class="h-tc">
     <div class="timer" id="hTime">0:00.000</div>
     <div class="best" id="hBest">TERBAIK --:--.---</div>
+    <div class="ghostd hidden" id="hGhost"></div>
   </div>
   <ol id="tower" class="tower"></ol>
   <div class="h-tr">
@@ -206,6 +228,17 @@
 </div>
 
 <!-- ===== MODAL & TOAST ===== -->
+<div id="soundCard" class="overlay hidden"><div class="card">
+  <h2>🔊 BUNYI & MUZIK</h2>
+  <div class="setlist">
+    <label>Semua bunyi<div class="seg" id="qSound"><button data-v="1">ON</button><button data-v="0">OFF</button></div></label>
+    <label>Muzik menu<div class="seg" id="qMusic"><button data-v="1">ON</button><button data-v="0">OFF</button></div></label>
+    <label>Muzik <input type="range" id="qMusVol" min="0" max="1" step="0.05"></label>
+    <label>Enjin & kesan <input type="range" id="qSfxVol" min="0" max="1" step="0.05"></label>
+  </div>
+  <button class="cta" id="soundOk">SELESAI</button>
+</div></div>
+<div id="infoCard" class="overlay hidden"><div class="card"><h2 id="iTitle"></h2><div id="iBody" class="infobody"></div><button class="cta" id="iOk">OK</button></div></div>
 <div id="modal" class="overlay hidden"><div class="card"><h2 id="mTitle"></h2><p id="mText"></p><div class="res-btns"><button class="sec" id="mNo">BATAL</button><button class="cta" id="mYes">YA</button></div></div></div>
 <div id="toast"></div>
 

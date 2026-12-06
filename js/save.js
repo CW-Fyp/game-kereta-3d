@@ -35,7 +35,13 @@ export function loadSave() {
   return s;
 }
 export const writeSave = (s) => store(SAVE_KEY, s);
-export const loadSettings = () => Object.assign({ quality: 'auto', sound: true, steer: 'buttons', autoGas: false, assist: true, cam: 0, sens: 1, shake: true }, load(SET_KEY) || {});
+// kekunci lalai papan kekunci (2 slot setiap tindakan)
+export const DEFAULT_KEYS = { gas: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], boost: ['ShiftLeft', 'KeyE'], drift: ['Space', ''], cam: ['KeyC', ''], reset: ['KeyR', ''], pause: ['Escape', 'KeyP'] };
+export const loadSettings = () => {
+  const st = Object.assign({ quality: 'auto', sound: true, music: true, musicVol: 0.6, sfxVol: 0.85, touchCtl: 'auto', steer: 'buttons', autoGas: false, assist: true, cam: 0, sens: 1, shake: true, ghost: true }, load(SET_KEY) || {});
+  st.keys = Object.assign(JSON.parse(JSON.stringify(DEFAULT_KEYS)), st.keys || {});
+  return st;
+};
 export const writeSettings = (st) => store(SET_KEY, st);
 
 // statistik berkesan sebuah kereta selepas naik taraf (0-100+)

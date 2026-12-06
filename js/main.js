@@ -6,15 +6,16 @@ import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass
 import { ShaderPass } from '../vendor/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from '../vendor/addons/postprocessing/OutputPass.js';
 import { CARS, LIVERIES, TRACKS, DIFFS, DRIVERS, POINTS, UPGRADES, MAX_UP, upCost, CRATES, RARITY, QUEST_POOL } from './data.js';
-import { loadSave, writeSave, newSave, loadSettings, writeSettings, carStats, rating, physFromStats, xpNeed, ensureDaily, questProgress, achProgress, ACH } from './save.js';
+import { DEFAULT_KEYS, loadSave, writeSave, newSave, loadSettings, writeSettings, carStats, rating, physFromStats, xpNeed, ensureDaily, questProgress, achProgress, ACH } from './save.js';
 import { Track, makeSky, THEMES, HALF_W } from './track.js';
 import { CarModel, PlayerCar, AICar } from './car.js';
 import { Particles, Skids } from './fx.js';
 import { Garage } from './garage.js';
-import { sfx, unlockAudio, audioOn, engineStart, engineStop, engineUpdate } from './audio.js';
+import { sfx, unlockAudio, audioOn, setVolumes, musicStart, musicStop, engineStart, engineStop, engineUpdate } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
+const touchOn = () => ST.touchCtl === 'on' || (ST.touchCtl === 'auto' && isTouch);
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
@@ -23,7 +24,7 @@ const fmtN = (n) => Math.round(n).toLocaleString('en-US');
 const rnd = (a, b) => a + Math.random() * (b - a), rndI = (a, b) => Math.floor(rnd(a, b + 1));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-let S = loadSave(); const ST = loadSettings(); audioOn(ST.sound);
+let S = loadSave(); const ST = loadSettings(); setVolumes(ST);
 const persist = () => writeSave(S);
 const resolveQ = () => (ST.quality === 'auto' ? (window.__forceLow ? 'low' : 'high') : ST.quality);
 let quality = resolveQ();
@@ -85,7 +86,7 @@ function go(name) {
   for (const el of document.querySelectorAll('.screen')) el.classList.add('hidden');
   $(name).classList.remove('hidden');
   $('topbar').classList.remove('hidden'); $('backBtn').classList.toggle('hidden', name === 'menu'); $('tbTitle').textContent = TITLES[name] || '';
-  if (name === 'menu') { viewCar = S.current; showGarageCar(); renderMenu(); }
+  if (name === 'menu') { viewCar = S.current; showGarageCar(); renderMenu(); musicStart(); }
   if (name === 'garage') { viewCar = S.current; renderGarage(); }
   if (name === 'upgrade') { viewCar = S.current; showGarageCar(); renderUpgrade(); }
   if (name === 'shop') renderShop();
@@ -249,7 +250,12 @@ function seg(id, val, set) {
 function renderSettings() {
   $('sName').value = S.name; $('sName').onchange = () => { S.name = ($('sName').value || 'PEMAIN').toUpperCase().slice(0, 12); persist(); };
   seg('sQual', ST.quality, (v) => { ST.quality = v; setQuality(resolveQ()); });
-  seg('sSound', ST.sound ? 1 : 0, (v) => { ST.sound = v === '1'; audioOn(ST.sound); });
+  seg('sSound', ST.sound ? 1 : 0, (v) => { ST.sound = v === '1'; setVolumes(ST); });
+  seg('sMusic', ST.music ? 1 : 0, (v) => { ST.music = v === '1'; setVolumes(ST); });
+  seg('sTouch', ST.touchCtl, (v) => (ST.touchCtl = v));
+  seg('sGhost', ST.ghost ? 1 : 0, (v) => (ST.ghost = v === '1'));
+  for (const [id, k] of [['sMusVol', 'musicVol'], ['sSfxVol', 'sfxVol']]) { $(id).value = ST[k]; $(id).oninput = () => { ST[k] = +$(id).value; setVolumes(ST); writeSettings(ST); }; }
+  renderKeys(); $('installNote').innerHTML = installHint();
   seg('sSteer', ST.steer, (v) => (ST.steer = v));
   seg('sAuto', ST.autoGas ? 1 : 0, (v) => (ST.autoGas = v === '1'));
   seg('sAssist', ST.assist ? 1 : 0, (v) => (ST.assist = v === '1'));
@@ -305,14 +311,32 @@ $('startRace').onclick = () => { unlockAudio(); startRace({ mode: selMode, track
 const keys = {};
 const inp = { gas: 0, brake: 0, steer: 0, hand: false, boost: false };
 const touchSt = { l: false, r: false, gas: false, brake: false, hand: false, boost: false, joy: 0 };
+const isKey = (act, code) => ST.keys[act].includes(code);
+let rebind = null; // { act, slot } semasa menunggu kekunci baharu
 addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'INPUT') return; keys[e.code] = true; unlockAudio();
+  if (e.target.tagName === 'INPUT') return; unlockAudio();
+  if (rebind) { e.preventDefault(); const { act, slot } = rebind; rebind = null;
+    if (e.code !== 'Escape' || act === 'pause') { for (const a in ST.keys) ST.keys[a] = ST.keys[a].map((c) => (c === e.code ? '' : c)); ST.keys[act][slot] = e.code; writeSettings(ST); sfx.click(); }
+    renderKeys(); return; }
+  keys[e.code] = true;
   if (mode === 'race') {
-    if (e.code === 'KeyC') cycleCam(); if (e.code === 'KeyR') R?.player.reset();
-    if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
-    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+    if (isKey('cam', e.code)) cycleCam(); if (isKey('reset', e.code)) R?.player.reset();
+    if (isKey('pause', e.code)) togglePause();
+    if (Object.values(ST.keys).flat().includes(e.code) || e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   }
 });
+const KEY_NAMES = { gas: 'Gas / pecut', brake: 'Brek / undur', left: 'Belok kiri', right: 'Belok kanan', boost: '⚡ ERS boost', drift: 'Drift (brek tangan)', cam: 'Tukar kamera', reset: 'Letak semula kereta', pause: 'Jeda' };
+function keyLabel(c) {
+  if (!c) return '—'; const m = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Space: 'Space', ShiftLeft: 'Shift', ShiftRight: 'Shift K', ControlLeft: 'Ctrl', ControlRight: 'Ctrl K', AltLeft: 'Alt', Escape: 'Esc', Enter: 'Enter', Tab: 'Tab', Backspace: '⌫' };
+  return m[c] || c.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Numpad/, 'Num ');
+}
+const keyTxt = (act) => ST.keys[act].filter(Boolean).map((c) => `<kbd>${keyLabel(c)}</kbd>`).join(' / ');
+function renderKeys() {
+  const el = $('keyList'); if (!el) return;
+  el.innerHTML = Object.keys(KEY_NAMES).map((a) => `<div class="krow"><span>${KEY_NAMES[a]}</span>${[0, 1].map((i) => `<button class="kbtn ${rebind && rebind.act === a && rebind.slot === i ? 'wait' : ''}" data-a="${a}" data-i="${i}">${rebind && rebind.act === a && rebind.slot === i ? 'Tekan…' : keyLabel(ST.keys[a][i])}</button>`).join('')}</div>`).join('');
+  for (const b of el.querySelectorAll('.kbtn')) b.onclick = () => { rebind = { act: b.dataset.a, slot: +b.dataset.i }; sfx.click(); renderKeys(); };
+}
+$('keyReset').onclick = () => { ST.keys = JSON.parse(JSON.stringify(DEFAULT_KEYS)); rebind = null; writeSettings(ST); sfx.click(); renderKeys(); toast('Kekunci asal dipulihkan'); };
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 addEventListener('wheel', (e) => { if (mode === 'race' && !paused) cycleCam(e.deltaY > 0 ? 1 : -1); }, { passive: true });
@@ -333,14 +357,15 @@ $('tReset').onclick = () => R?.player.reset();
   joy.addEventListener('pointerup', end); joy.addEventListener('pointercancel', end);
 })();
 function readInput() {
-  const k = keys; let steer = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
+  const any = (act) => ST.keys[act].some((c) => c && keys[c]);
+  let steer = (any('right') ? 1 : 0) - (any('left') ? 1 : 0);
   steer += (touchSt.r ? 1 : 0) - (touchSt.l ? 1 : 0) + touchSt.joy;
   inp.steer = clamp(steer, -1, 1) * ST.sens; inp.steer = clamp(inp.steer, -1, 1);
-  inp.gas = (k.KeyW || k.ArrowUp || touchSt.gas) ? 1 : 0;
-  inp.brake = (k.KeyS || k.ArrowDown || touchSt.brake) ? 1 : 0;
-  if (isTouch && ST.autoGas && !inp.brake) inp.gas = 1;
-  inp.hand = !!(k.Space || touchSt.hand);
-  inp.boost = !!(k.ShiftLeft || k.ShiftRight || k.KeyN || k.KeyE || touchSt.boost);
+  inp.gas = (any('gas') || touchSt.gas) ? 1 : 0;
+  inp.brake = (any('brake') || touchSt.brake) ? 1 : 0;
+  if (touchOn() && ST.autoGas && !inp.brake) inp.gas = 1;
+  inp.hand = !!(any('drift') || touchSt.hand);
+  inp.boost = !!(any('boost') || touchSt.boost);
   if (window.__autoDrive && R) autopilot(window.__autoDrive);
   return inp;
 }
@@ -351,6 +376,41 @@ function autopilot(target = 45) {
   inp.gas = p.v < vt ? 1 : 0; inp.brake = p.v > vt + 3 ? 1 : 0; inp.hand = false; inp.boost = target > 100 && k < 0.002 && p.v < vt - 5;
 }
 
+// ---------- GHOST (Ujian Masa) ----------
+const GHOST_KEY = 'apexFormula.ghost.';
+function loadGhost(id) { try { const g = JSON.parse(localStorage.getItem(GHOST_KEY + id) || 'null'); return g && g.d && g.d.length > 12 ? g : null; } catch (e) { return null; } }
+function saveGhost(id, g) { try { localStorage.setItem(GHOST_KEY + id, JSON.stringify(g)); return true; } catch (e) { return false; } }
+function makeGhostModel(scene) {
+  const m = new CarModel({ quality: 'low' }); const gm = new THREE.MeshBasicMaterial({ color: 0x5fe3ff, transparent: true, opacity: 0.33, depthWrite: false });
+  m.group.traverse((o) => { if (o.isMesh) { o.material = gm; o.castShadow = false; o.receiveShadow = false; } });
+  m.group.visible = false; scene.add(m.group); return m;
+}
+// rakam satu sampel setiap 0.1 s: [masa pusingan, x, y, z, heading, jarak dalam pusingan]
+function ghostRecord(dt) {
+  const r = R, p = r.player; if (p.finished) return; r.recT += dt; if (r.recT < 0.1 && r.rec.length) return; r.recT = 0;
+  const lt = r.time - p.lapStart, ld = p.dist - p.lapsDone * r.track.L; const q = (v) => Math.round(v * 100) / 100;
+  r.rec.push(q(lt), q(p.x), q(p.y), q(p.z), q(p.h), q(ld));
+}
+function ghostLapDone(lapT, flying) {
+  const r = R; const rec = r.rec; r.rec = []; r.recT = 0;
+  if (!flying || rec.length < 60) return;
+  if (!r.ghost || lapT < r.ghost.t) { r.ghost = { t: lapT, d: rec, car: S.current }; if (saveGhost(r.def.id, r.ghost)) r.ghostSaved = true; side('👻 GHOST BAHARU', '#5fe3ff'); }
+}
+function ghostUpdate() {
+  const r = R, p = r.player, g = r.ghost, m = r.ghostModel; if (!m) return;
+  const show = ST.ghost && g && p.lapsDone >= 1 && !p.finished && r.state === 'race';
+  const gt = r.time - p.lapStart; const d = g ? g.d : null; const n = d ? d.length / 6 : 0;
+  if (!show || gt > g.t) { m.group.visible = false; $('hGhost').classList.add('hidden'); return; }
+  let i = Math.min(n - 2, Math.max(0, Math.floor(gt / 0.1) - 1)); while (i < n - 2 && d[(i + 1) * 6] < gt) i++; while (i > 0 && d[i * 6] > gt) i--;
+  const a = i * 6, b = a + 6, f = clamp((gt - d[a]) / Math.max(0.001, d[b] - d[a]), 0, 1);
+  m.group.visible = true; m.group.position.set(d[a + 1] + (d[b + 1] - d[a + 1]) * f, d[a + 2] + (d[b + 2] - d[a + 2]) * f + 0.03, d[a + 3] + (d[b + 3] - d[a + 3]) * f);
+  m.group.rotation.y = d[a + 4] + wrapA(d[b + 4] - d[a + 4]) * f;
+  // beza masa pada jarak yang sama
+  const ld = p.dist - p.lapsDone * r.track.L; let lo = 0, hi = n - 1; while (lo < hi) { const mid = (lo + hi) >> 1; if (d[mid * 6 + 5] < ld) lo = mid + 1; else hi = mid; }
+  const delta = gt - d[lo * 6]; const el = $('hGhost'); el.classList.remove('hidden');
+  el.textContent = `👻 ${delta >= 0 ? '+' : '−'}${Math.abs(delta).toFixed(2)}  (${fmtT(g.t)})`; el.style.color = delta > 0 ? '#ff6b7a' : '#3dff9a';
+}
+
 // ---------- PERLUMBAAN ----------
 const GRID = 8;
 function aiStatsFor(drvCar, trackIdx, season) {
@@ -358,7 +418,7 @@ function aiStatsFor(drvCar, trackIdx, season) {
   const st = {}; for (const k in base) st[k] = Math.min(110, lvl + (base[k] - 65) * 0.25); return st;
 }
 async function startRace(cfg) {
-  mode = 'race'; paused = false; hideAllUI(); $('msg').classList.remove('show'); $('toast2').innerHTML = ''; $('wrongWay').classList.add('hidden'); $('lights').classList.add('hidden'); $('loading').classList.remove('hidden'); setLoad(5, 'Menyediakan litar…', TRACKS[cfg.track].desc);
+  mode = 'race'; paused = false; musicStop(); hideAllUI(); $('msg').classList.remove('show'); $('toast2').innerHTML = ''; $('wrongWay').classList.add('hidden'); $('lights').classList.add('hidden'); $('loading').classList.remove('hidden'); setLoad(5, 'Menyediakan litar…', TRACKS[cfg.track].desc);
   await sleep(40);
   if (R) disposeRace();
   const def = TRACKS[cfg.track], theme = THEMES[def.theme], diff = DIFFS[cfg.diff];
@@ -400,13 +460,15 @@ async function startRace(cfg) {
   R = { cfg, def, diff, scene, track, sky, envRT, sun, hemi, player, cars, ais, camera, smoke, sparks, skids, state: 'intro', t: 0, time: 0, introT: 0, lightN: 0, lightT: 0,
     camMode: ST.cam, camPos: new THREE.Vector3(), camLook: new THREE.Vector3(), shake: 0, fov: 62, lastPos: pSlot + 1, posGrace: 0, skidT: 0, hudT: 0, finishT: 0, fastest: { t: Infinity, car: null },
     tvIdx: -1, msgT: 0, resultsOpen: false };
+  if (cfg.mode === 'tt') { R.ghost = loadGhost(def.id); R.ghostModel = makeGhostModel(scene); R.rec = []; R.recT = 0; }
   renderPass.scene = scene; renderPass.camera = camera;
   resize(); buildMinimap();
   player.sync(0, 0); for (const a of ais) a.sync(0, 0);
   setLoad(100, 'Sedia!'); await sleep(120);
-  $('loading').classList.add('hidden'); $('hud').classList.remove('hidden'); $('touch').classList.toggle('hidden', !isTouch);
+  $('loading').classList.add('hidden'); $('hud').classList.remove('hidden'); $('touch').classList.toggle('hidden', !touchOn()); document.body.classList.toggle('touchui', touchOn());
   $('tL').classList.toggle('hidden', ST.steer !== 'buttons'); $('tR').classList.toggle('hidden', ST.steer !== 'buttons'); $('joy').classList.toggle('hidden', ST.steer !== 'joystick');
   $('tGas').classList.toggle('hidden', ST.autoGas);
+  $('hGhost').classList.add('hidden');
   $('hPosOf').textContent = '/' + cars.length; $('tower').classList.toggle('hidden', cfg.mode === 'tt');
   engineStart();
   if (isTouch && innerHeight > innerWidth && !sessionStorage.rotHint) { $('rotate').classList.remove('hidden'); sessionStorage.rotHint = 1; setTimeout(() => $('rotate').classList.add('hidden'), 4500); }
@@ -434,23 +496,23 @@ function togglePause(force) {
 $('pauseBtn').onclick = () => togglePause(true); $('resumeBtn').onclick = () => togglePause(false);
 $('restartBtn').onclick = () => { paused = false; startRace(R.cfg); };
 $('quitBtn').onclick = () => quitToMenu();
-$('pSoundBtn').onclick = () => { ST.sound = !ST.sound; audioOn(ST.sound); writeSettings(ST); togglePause(true); };
+$('pSoundBtn').onclick = () => { ST.sound = !ST.sound; setVolumes(ST); writeSettings(ST); togglePause(true); };
 $('pQualBtn').onclick = () => { ST.quality = { auto: 'high', high: 'low', low: 'auto' }[ST.quality]; writeSettings(ST); setQuality(resolveQ()); togglePause(true); };
 $('pHelpBtn').onclick = () => showTutorial(false);
 document.addEventListener('visibilitychange', () => { if (document.hidden && R && R.state !== 'done' && mode === 'race') togglePause(true); });
 function quitToMenu() { if (R) disposeRace(); mode = 'menu'; paused = false; hideAllUI(); renderPass.scene = garage.scene; renderPass.camera = garage.camera; renderer.toneMappingExposure = 1; blurPass.enabled = false; $('speedfx').style.opacity = 0; go('menu'); }
 
 function showTutorial(beforeRace) {
-  $('tutBody').innerHTML = (isTouch ? `
+  $('tutBody').innerHTML = (touchOn() ? `
     <div><b>STERENG</b>${ST.steer === 'joystick' ? 'Leret joystick kiri ke kiri/kanan.' : 'Tekan butang ◀ ▶ di kiri bawah.'}</div>
     <div><b>GAS & BREK</b>Butang hijau GAS dan merah BREK di kanan. Tekan BREK semasa berhenti untuk undur.${ST.autoGas ? ' (Gas automatik ON)' : ''}</div>
     <div><b>⚡ ERS BOOST</b>Tekan & tahan untuk kuasa tambahan. Bateri dicas semula bila anda membrek.</div>
     <div><b>DRIFT</b>Tahan DRIFT sambil membelok untuk gelincir di selekoh tajam. ↺ letak semula kereta.</div>`
     : `
-    <div><b>PANDU</b><kbd>W</kbd>/<kbd>↑</kbd> gas · <kbd>S</kbd>/<kbd>↓</kbd> brek/undur · <kbd>A</kbd><kbd>D</kbd>/<kbd>←</kbd><kbd>→</kbd> stereng</div>
-    <div><b>⚡ ERS BOOST</b><kbd>Shift</kbd> atau <kbd>E</kbd> — kuasa tambahan. Dicas semula semasa membrek.</div>
-    <div><b>DRIFT</b><kbd>Space</kbd> brek tangan untuk gelincir di hairpin.</div>
-    <div><b>LAIN-LAIN</b><kbd>C</kbd>/roda tetikus kamera · <kbd>R</kbd> letak semula · <kbd>Esc</kbd>/<kbd>P</kbd> jeda</div>`) + `
+    <div><b>PANDU</b>${keyTxt('gas')} gas · ${keyTxt('brake')} brek/undur · ${keyTxt('left')} kiri · ${keyTxt('right')} kanan</div>
+    <div><b>⚡ ERS BOOST</b>${keyTxt('boost')} — kuasa tambahan. Dicas semula semasa membrek.</div>
+    <div><b>DRIFT</b>${keyTxt('drift')} brek tangan untuk gelincir di hairpin.</div>
+    <div><b>LAIN-LAIN</b>${keyTxt('cam')}/roda tetikus kamera · ${keyTxt('reset')} letak semula · ${keyTxt('pause')} jeda. Tukar kekunci di Tetapan.</div>`) + `
     <div style="grid-column:1/-1"><b>MATLAMAT</b>Tunggu 5 lampu merah padam, kemudian pecut! Habiskan semua pusingan di tempat teratas. Menang = syiling + XP + <b style="display:inline;color:var(--gold)">crate</b> → buka crate untuk alat ganti → naik taraf kereta → jadi Juara Dunia dalam mod Kerjaya.</div>`;
   $('tutorial').classList.remove('hidden'); $('tutOk').textContent = beforeRace ? 'FAHAM, JOM LUMBA!' : 'FAHAM!';
   $('tutOk').onclick = () => { $('tutorial').classList.add('hidden'); sfx.click(); if (!S.tutorial) { S.tutorial = true; persist(); } if (R && beforeRace) R.introT = 0; };
@@ -503,7 +565,9 @@ function updateRace(dt) {
     const leaderDist = Math.max(...r.cars.map((c) => c.dist));
     for (const a of r.ais) { const gap = a.dist - p.dist; const rubber = gap > 150 ? 0.97 : gap < -150 ? 1.035 : 1; a.update(dt, r.cars, 1, rubber); }
     collide(dt);
+    if (r.ghostModel) ghostRecord(dt);
     for (const c of r.cars) laps(c);
+    if (r.ghostModel) ghostUpdate();
     void leaderDist;
     if (p.impact > 3) { sfx.crash(Math.min(1, p.impact / 15)); r.shake = Math.min(1, p.impact / 12); for (let i = 0; i < 18; i++) { const sx = Math.sin(p.h), sz = Math.cos(p.h); r.sparks.emit(p.x + sx * 1.5, p.y + 0.4, p.z + sz * 1.5, rnd(-6, 6), rnd(2, 7), rnd(-6, 6), rnd(0.3, 0.7), rnd(0.12, 0.25), 0, 1, 0.7, 0.25, 14); } }
     if (p.wrong && !p.finished) $('wrongWay').classList.remove('hidden'); else $('wrongWay').classList.add('hidden');
@@ -561,7 +625,7 @@ function laps(c) {
   // lengkap satu pusingan
   c.lapsDone++; const lapT = r.time - c.lapStart; c.lapStart = r.time;
   if (c.lapsDone >= 1) { c.lapTimes.push(lapT); if (lapT < c.best) c.best = lapT; if (lapT < r.fastest.t) { r.fastest = { t: lapT, car: c }; if (c.isPlayer && c.lapsDone > 0 && r.cfg.mode !== 'tt') side('⏱ PUSINGAN TERPANTAS', '#b45cff'); } }
-  if (c.isPlayer) { S.stats.laps++; sfx.lap(); }
+  if (c.isPlayer) { S.stats.laps++; sfx.lap(); if (r.ghostModel) ghostLapDone(lapT, c.lapsDone >= 2); }
   if (c.lapsDone >= r.def.laps) {
     c.finished = true; c.finishT = r.time;
     if (c.isPlayer) { r.state = 'finish'; r.finishT = 0; const pos = positionOf(c); flash(pos === 1 ? '🏆 MENANG!' : `TAMAT P${pos}`, fmtT(r.time), 2500); sfx.fanfare(); if (R.camMode !== 3) { R.prevCam = R.camMode; R.camMode = 3; } }
@@ -640,7 +704,7 @@ function endRace() {
   if (p.best < (rec.bestLap || Infinity)) { rec.bestLap = p.best; newRec = true; }
   if (!tt && (!rec.bestPos || pos + 1 < rec.bestPos)) rec.bestPos = pos + 1; S.records[r.def.id] = rec;
   if (tt) {
-    coins = 300 + (newRec ? 700 : 0); xp = 80; if (newRec) crate = 'bronze'; rw.push(newRec ? '⏱ REKOD BAHARU!' : 'Pusingan terbaik ' + fmtT(p.best));
+    coins = 300 + (newRec ? 700 : 0); xp = 80; if (newRec) crate = 'bronze'; rw.push(newRec ? '⏱ REKOD BAHARU!' : 'Pusingan terbaik ' + fmtT(p.best)); if (r.ghostSaved) rw.push('👻 Ghost baharu disimpan');
   } else {
     const base = [3000, 2300, 1800, 1400, 1100, 850, 650, 500][pos]; coins = Math.round(base * r.def.reward * r.diff.mult / 10) * 10;
     xp = 120 + (7 - pos) * 40; crate = pos === 0 ? 'gold' : pos < 3 ? 'silver' : pos < 6 ? 'bronze' : null;
@@ -717,12 +781,43 @@ async function boot() {
   applyQuality(); setLoad(90, 'Menyediakan garaj…'); await sleep(30);
   ensureDaily(S); persist();
   $('loading').classList.add('hidden'); go('menu'); loop();
+  addEventListener('pointerdown', () => { unlockAudio(); if (mode === 'menu') musicStart(); }, { once: true });
   if (!S.tutorial) setTimeout(() => toast('Selamat datang! Tekan <b>KERJAYA</b> untuk mula musim pertama 🏁', 3500), 600);
 }
 // pemasangan PWA
 let deferred = null;
-addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; $('installBox').classList.remove('hidden'); });
-$('installBtn').onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('installBox').classList.add('hidden'); };
+const PAGES_URL = 'https://cw-fyp.github.io/game-kereta-3d/';
+const standalone = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone;
+const inPreview = () => { try { return window.self !== window.top || location.hostname.includes('claude'); } catch (e) { return true; } };
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function installHint() {
+  if (standalone()) return '✅ Game ini sedang berjalan sebagai app yang dipasang.';
+  if (deferred) return 'Tekan butang di atas — pelayar akan tanya untuk pasang.';
+  if (inPreview()) return `Dalam pratonton Claude, pemasangan tidak dibenarkan. Buka game di <code>${PAGES_URL}</code> (atau hosting anda sendiri) dahulu.`;
+  return isIOS ? 'iPhone/iPad: guna Safari → butang Kongsi ⬆ → "Add to Home Screen".' : 'Android: Chrome → menu ⋮ → "Install app" / "Add to Home screen".';
+}
+function info(title, html) { $('iTitle').textContent = title; $('iBody').innerHTML = html; $('infoCard').classList.remove('hidden'); $('iOk').onclick = () => { $('infoCard').classList.add('hidden'); sfx.click(); }; }
+async function doInstall() {
+  unlockAudio(); sfx.click();
+  if (standalone()) { info('📲 DAH DIPASANG', '<p>Game ini sudah berjalan sebagai app di skrin utama anda. 🎉</p>'); return; }
+  if (deferred) { deferred.prompt(); const c = await deferred.userChoice; deferred = null; if (c.outcome === 'accepted') toast('📲 Game dipasang ke skrin utama!'); return; }
+  const steps = isIOS
+    ? '<ol><li>Buka game dalam <b>Safari</b>.</li><li>Tekan butang <b>Kongsi</b> (petak dengan anak panah ⬆).</li><li>Pilih <b>"Add to Home Screen"</b> / "Tambah ke Skrin Utama".</li><li>Tekan <b>Add</b>. Ikon Apex Formula muncul di skrin utama.</li></ol>'
+    : '<ol><li>Buka game dalam <b>Chrome</b>.</li><li>Tekan menu <b>⋮</b> (atas kanan).</li><li>Pilih <b>"Install app"</b> atau <b>"Add to Home screen"</b>.</li><li>Tekan <b>Install</b>. Ikon Apex Formula muncul di skrin utama.</li></ol>';
+  info('📲 PASANG DI PHONE', (inPreview() ? `<p>Pratonton Claude tidak membenarkan pemasangan. Buka alamat ini di phone dahulu:<br><code>${PAGES_URL}</code></p>` : '') + steps + '<p>Lepas dipasang, game buka skrin penuh tanpa bar pelayar dan boleh dimain offline.</p>');
+}
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; });
+addEventListener('appinstalled', () => toast('📲 Game dipasang ke skrin utama!'));
+$('installMenuBtn').onclick = doInstall; $('installSetBtn').onclick = doInstall;
+$('ctlBtn').onclick = () => { go('settings'); setTimeout(() => $('keyList').scrollIntoView({ block: 'center' }), 50); };
+// panel bunyi pantas di menu depan
+function renderSoundCard() {
+  for (const [id, k] of [['qSound', 'sound'], ['qMusic', 'music']]) for (const b of $(id).querySelectorAll('button')) { b.classList.toggle('on', b.dataset.v === (ST[k] ? '1' : '0')); b.onclick = () => { ST[k] = b.dataset.v === '1'; setVolumes(ST); writeSettings(ST); sfx.click(); renderSoundCard(); }; }
+  for (const [id, k] of [['qMusVol', 'musicVol'], ['qSfxVol', 'sfxVol']]) { $(id).value = ST[k]; $(id).oninput = () => { ST[k] = +$(id).value; setVolumes(ST); writeSettings(ST); }; }
+}
+$('soundBtn').onclick = () => { unlockAudio(); musicStart(); renderSoundCard(); $('soundCard').classList.remove('hidden'); sfx.click(); };
+$('soundOk').onclick = () => { $('soundCard').classList.add('hidden'); sfx.click(); };
+$('ghostClear').onclick = async () => { if (!(await confirmBox('Padam ghost?', 'Semua rakaman pusingan terbaik (ghost) akan dipadam.', 'PADAM'))) return; for (const t of TRACKS) try { localStorage.removeItem(GHOST_KEY + t.id); } catch (e) { } toast('Ghost dipadam'); };
 $('rotOk').onclick = () => $('rotate').classList.add('hidden');
 addEventListener('error', (e) => { console.error(e.error || e.message); });
 

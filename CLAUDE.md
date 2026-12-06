@@ -19,7 +19,7 @@ js/track.js           Track: spline CatmullRom tertutup → sampel 2.5 m (px,py,
 js/car.js             CarModel (model prosedural: hidung, kokpit, halo, pod sisi, sayap depan/belakang DRS, roda berpusing/stereng, suspensi, nombor & nama pasukan, nyalaan ERS, lampu belakang); PlayerCar (fizik arked: grip+aero v², understeer, drift brek tangan, ERS, run-off, tembok, kerb, cerun, bantuan brek); AICar (kinematik atas spline + profil laju kelengkungan + garisan lumba + memotong)
 js/fx.js              Particles (asap/percikan, ShaderMaterial points), Skids (kesan tayar instanced)
 js/garage.js          Bilik pameran 3D untuk latar menu (lantai berkilat, meja putar, spotlight, neon, logo)
-js/audio.js           Bunyi disintesis WebAudio: enjin ikut RPM/gear, decit tayar, angin, SFX UI
+js/audio.js           Bunyi disintesis WebAudio: enjin ikut RPM/gear, decit tayar, angin, SFX UI, muzik menu synthwave (Am-F-C-G, 112 BPM); bas SFX & bas muzik berasingan (setVolumes)
 js/main.js            Renderer + composer (bloom + radial motion blur + OutputPass), skrin UI, input (papan kekunci/tetikus/sentuh/joystick), aliran lumba (intro → lampu → race → finish → done), perlanggaran, pusingan, kedudukan, kamera ×4, HUD, peta mini, ganjaran, kerjaya, auto-grafik
 vendor/               three.module.min.js r160 + addons/postprocessing & shaders
 icons/                Ikon PWA 192/512/maskable
@@ -34,14 +34,22 @@ icons/                Ikon PWA 192/512/maskable
 - Ganjaran: P1 3000…P8 500 × litar.reward × kesukaran.mult; +400 pusingan terpantas, +300 pemanduan bersih; crate P1 Emas, P2-3 Perak, P4-6 Gangsa. Naik tahap: +500×tahap syiling + Crate Gangsa.
 - Naik taraf: kos `upCost(l)` = syiling + (l+1) alat ganti kategori itu (alat ganti dari crates).
 - Kerjaya: 5 pusingan ikut urutan, mata 25-18-15-12-10-8-6-4. Habis musim → juara dapat 10,000 + 2 Crate Emas, semua litar dibuka, musim baharu (AI lebih kuat).
+- Tetapan (`apexFormula.set`): sound, music, musicVol, sfxVol, touchCtl ('auto'|'on'|'off' — AUTO = butang sentuh hanya di peranti sentuh), steer, autoGas, assist, cam, sens, shake, ghost, keys (9 tindakan × 2 slot, `DEFAULT_KEYS` dalam save.js).
+- Ghost Ujian Masa: `localStorage['apexFormula.ghost.<trackId>']` = {t, d:[masa,x,y,z,h,jarak]×n setiap 0.1 s, car}. Hanya pusingan "flying" (pusingan 2+) dirakam; ghost diganti bila pusingan lebih pantas. HUD tunjuk beza masa pada jarak sama.
+- Pasang PWA: butang di menu & Tetapan. Guna `beforeinstallprompt` jika ada; jika tidak tunjuk arahan iPhone (Safari → Kongsi → Add to Home Screen) / Android (Chrome ⋮ → Install app). Dalam pratonton Claude tunjuk alamat hosting `PAGES_URL` (main.js).
+- GitHub Pages TIDAK boleh dihidupkan dari sesi Claude (API Pages disekat proxy) dan repo ini **private** (Pages untuk repo private perlu GitHub Pro). Pengguna perlu: jadikan repo Public atau naik taraf Pro → Settings → Pages → Deploy from branch `main` / root. URL dijangka https://cw-fyp.github.io/game-kereta-3d/. Alternatif: upload ke cPanel (https).
 - `window.__game` untuk ujian Playwright (startRace, go, openCrate, sim(saat), endRace, cycleCam, touchSt, keys, S, R). `window.__autoDrive = laju` = autopilot.
 
 ## Sejarah
 - **v1 (2026-12-05):** keseluruhan game dibina. Ujian Chrome headless (SwiftShader) PC 1280×720, phone landskap 844×390 & potret 390×844: tiada ralat konsol; perlumbaan penuh T1 & T5 dengan autopilot; musim kerjaya 5 pusingan → musim 2; beli kereta/liveri, naik taraf, buka crate, tuntut misi; simpanan kekal selepas reload.
   Pembetulan semasa ujian: papan iklan & papan jarak terbalik (cermin) → putaran dibetulkan; grandstand menghadap salah arah; garaj terlalu terang (lampu & env dikurangkan, bloom menu 0.28); kamera kokpit terhalang (helmet/halo/airbox disembunyikan, mata dinaikkan); butang ⚡ERS tersasar ke kiri kerana bertembung kelas CSS `.ers` speedometer → dinamakan `.ersbar`; mesej "pusing telefon" menutup butang jeda → dialih ke tengah & auto-hilang; AI kereta sama warna dengan pemain → KEL guna Harimau; AI terlalu laju di litar 1 → tahap diturunkan.
 
+- **v2 (2026-12-06):** muzik menu + panel "Bunyi & Muzik" di menu depan (ON/OFF + kelantangan muzik & enjin/kesan, juga dalam Tetapan); butang kawalan atas skrin AUTO/ON/OFF; menu kekunci papan kekunci boleh ditukar (Tetapan → Kekunci, tutorial ikut kekunci semasa); butang "📲 Pasang di phone" (menu & Tetapan) dengan arahan; kereta ghost Ujian Masa + beza masa di HUD + padam ghost; cache SW v2.
+  Ujian: PC + phone landskap/potret — tiada ralat; kekunci baharu (I sebagai gas) memandu kereta & disimpan; ghost disimpan selepas pusingan terbang & dimain semula; butang sentuh OFF menyorok kawalan. Pembetulan: speedometer potret terangkat walaupun butang sentuh OFF → hanya bila butang sentuh aktif (`body.touchui`).
+
 ## Isu tertunggak / idea
 - Ujian prestasi hanya pada SwiftShader (perisian) — perlu cuba pada phone sebenar; auto-grafik akan turunkan jika berat.
-- Tiada muzik latar (hanya enjin & SFX). Tiada replay/ghost untuk Ujian Masa. Tiada pit stop / tayar haus / cuaca hujan.
+- Muzik hanya di menu (bukan semasa lumba). Tiada pit stop / tayar haus / cuaca hujan.
+- GitHub Pages belum hidup (perlu tindakan pengguna, lihat di atas).
 - AI tidak boleh terbabas/rosak (kinematik atas spline).
-- Idea masa depan (dari pengguna): watak keluar dari kereta, mod open world.
+- Idea masa depan (dari pengguna, DITANGGUH): watak keluar dari kereta, mod open world.
